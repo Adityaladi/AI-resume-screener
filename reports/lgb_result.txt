@@ -1,0 +1,4 @@
+LightGBM Accuracy: 82.03%
+Weighted F1: 82.07%
+Gap to 85%: 2.97%
+Report: reports/classification_report_LGB_50_20260320_063524.json

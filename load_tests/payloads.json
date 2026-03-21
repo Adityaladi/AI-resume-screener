@@ -1,0 +1,15 @@
+{
+  "resumes": [
+    "Senior backend engineer with Python, Flask, Docker, PostgreSQL, Redis, and AWS Lambda experience.",
+    "Machine learning engineer with TensorFlow, scikit-learn, feature engineering, and MLOps deployment background.",
+    "HR business partner with talent acquisition, workforce planning, and employee engagement expertise.",
+    "Enterprise account executive with SaaS sales, pipeline management, forecasting, and CRM proficiency.",
+    "Data analyst with SQL, dashboard design, experimentation, and stakeholder communication experience."
+  ],
+  "job_descriptions": [
+    "Hiring a backend developer with REST API design, Python, SQL, Docker, and cloud deployment knowledge.",
+    "Seeking a data scientist experienced in model training, evaluation metrics, and experiment design.",
+    "Looking for an HR manager skilled in recruitment strategy, policy development, and performance management.",
+    "Need a sales leader to drive enterprise pipeline growth and close complex B2B deals."
+  ]
+}

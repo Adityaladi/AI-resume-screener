@@ -1,0 +1,105 @@
+{
+  "ADVOCATE": {
+    "precision": 0.7971014492753623,
+    "recall": 0.6875,
+    "f1-score": 0.738255033557047,
+    "support": 80.0
+  },
+  "AGRICULTURE": {
+    "precision": 0.8809523809523809,
+    "recall": 0.6271186440677966,
+    "f1-score": 0.7326732673267327,
+    "support": 59.0
+  },
+  "AVIATION": {
+    "precision": 0.8536585365853658,
+    "recall": 0.7865168539325843,
+    "f1-score": 0.8187134502923976,
+    "support": 89.0
+  },
+  "BUSINESS": {
+    "precision": 0.7551867219917012,
+    "recall": 0.7459016393442623,
+    "f1-score": 0.7505154639175258,
+    "support": 488.0
+  },
+  "CHEF": {
+    "precision": 0.8596491228070176,
+    "recall": 0.9074074074074074,
+    "f1-score": 0.8828828828828829,
+    "support": 54.0
+  },
+  "CONSTRUCTION": {
+    "precision": 0.7325581395348837,
+    "recall": 0.7,
+    "f1-score": 0.7159090909090909,
+    "support": 90.0
+  },
+  "CREATIVE": {
+    "precision": 0.7366071428571429,
+    "recall": 0.7366071428571429,
+    "f1-score": 0.7366071428571429,
+    "support": 224.0
+  },
+  "DATA-SCIENCE": {
+    "precision": 0.8148148148148148,
+    "recall": 0.8,
+    "f1-score": 0.8073394495412844,
+    "support": 55.0
+  },
+  "ENGINEERING": {
+    "precision": 0.8202898550724638,
+    "recall": 0.7949438202247191,
+    "f1-score": 0.8074179743223966,
+    "support": 356.0
+  },
+  "FINANCE": {
+    "precision": 0.8862745098039215,
+    "recall": 0.8625954198473282,
+    "f1-score": 0.874274661508704,
+    "support": 262.0
+  },
+  "HEALTH-FITNESS": {
+    "precision": 0.7297297297297297,
+    "recall": 0.7641509433962265,
+    "f1-score": 0.7465437788018433,
+    "support": 106.0
+  },
+  "HUMAN-RESOURCES": {
+    "precision": 0.8470588235294118,
+    "recall": 0.8674698795180723,
+    "f1-score": 0.8571428571428571,
+    "support": 83.0
+  },
+  "SALES": {
+    "precision": 0.6470588235294118,
+    "recall": 0.717391304347826,
+    "f1-score": 0.6804123711340206,
+    "support": 92.0
+  },
+  "TEACHER": {
+    "precision": 0.8076923076923077,
+    "recall": 0.8571428571428571,
+    "f1-score": 0.8316831683168316,
+    "support": 98.0
+  },
+  "TECHNOLOGY": {
+    "precision": 0.882494004796163,
+    "recall": 0.9246231155778895,
+    "f1-score": 0.9030674846625767,
+    "support": 796.0
+  },
+  "accuracy": 0.8168485675306958,
+  "macro avg": {
+    "precision": 0.8034084241981386,
+    "recall": 0.7852912685109409,
+    "f1-score": 0.7922292051448889,
+    "support": 2932.0
+  },
+  "weighted avg": {
+    "precision": 0.8170020347632385,
+    "recall": 0.8168485675306958,
+    "f1-score": 0.8160430412031303,
+    "support": 2932.0
+  }
+}

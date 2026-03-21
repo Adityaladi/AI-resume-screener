@@ -3,6 +3,11 @@ scikit-learn==1.4.2
 nltk==3.8.1
 spacy==3.7.4
 en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.7.1/en_core_web_sm-3.7.1-py3-none-any.whl
+sentence-transformers==3.0.0
+
+# PyTorch — CPU-only build (avoids DLL issues on Windows without CUDA)
+# If you have a GPU, replace with: pip install torch --index-url https://download.pytorch.org/whl/cu121
+torch==2.3.0 --index-url https://download.pytorch.org/whl/cpu
 
 # Data processing
 pandas==2.2.2
@@ -25,5 +30,8 @@ joblib==1.4.2
 python-dotenv==1.0.1
 requests==2.32.3
 
-# Hugging Face Spaces compatibility
+# MLflow experiment tracking (optional but recommended)
+mlflow==2.13.0
+
+# Hugging Face Spaces / production deployment
 gunicorn==22.0.0

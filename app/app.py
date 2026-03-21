@@ -7,13 +7,16 @@ Endpoints:
     GET  /health        — Health check and model status
     POST /predict       — Predict job category from uploaded PDF
     POST /match         — Match resume against a job description
+    POST /batch         — Batch process multiple resumes against a job description
 
 Run locally:
     python app/app.py
 """
 
+import io
 import os
 import sys
+import zipfile
 from pathlib import Path
 
 from flask import Flask, request, jsonify
@@ -35,6 +38,43 @@ app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
 
 
 # ─── Helper ───────────────────────────────────────────────────────────────────
+def _process_single_resume(file_bytes: bytes, filename: str, job_description: str) -> dict:
+    """
+    Process a single resume file with error handling.
+
+    Returns:
+        dict with processing results or error status.
+    """
+    result = {
+        "filename": filename,
+        "predicted_role": None,
+        "match_score": None,
+        "status": "Success",
+        "error": None,
+    }
+
+    try:
+        # Extract text from PDF
+        text = extract_text(file_bytes)
+        if not text.strip():
+            result["status"] = "Failed to parse"
+        else:
+            # Predict role
+            pred = predict_role(text)
+            result["predicted_role"] = pred.get("predicted_role", "Unknown")
+
+            # Calculate match score if job description provided
+            if job_description:
+                match = match_score(text, job_description)
+                score_str = match.get("score", "0%")
+                result["match_score"] = float(score_str.replace("%", ""))
+    except Exception as e:
+        result["status"] = "Failed to parse"
+        result["error"] = str(e)
+
+    return result
+
+
 def _get_resume_text_from_request() -> str:
     """
     Extract resume text from the current request.
@@ -158,6 +198,110 @@ def match():
         return jsonify({"error": str(re)}), 503
     except Exception as e:
         app.logger.error(f"[/match] Unexpected error: {e}", exc_info=True)
+        return jsonify({"error": "Internal server error. Check server logs."}), 500
+
+
+@app.route("/batch", methods=["POST"])
+def batch():
+    """
+    Process multiple resumes against a job description.
+
+    Input (multipart form):
+        files:           Multiple PDF resume files (or single ZIP file)
+        job_description: Plain text of the job description
+
+    Returns:
+        200: {
+            "results": [
+                {
+                    "filename": "resume1.pdf",
+                    "predicted_role": "Data Science",
+                    "match_score": 85.5,
+                    "status": "Success"
+                },
+                ...
+            ],
+            "sorted_by_score": [ ... ]  # Same results sorted by match_score desc
+        }
+        400: {"error": "<reason>"}
+        500: {"error": "<reason>"}
+    """
+    try:
+        # Get job description
+        jd_text = request.form.get("job_description", "").strip()
+        if not jd_text:
+            return jsonify({"error": "Provide 'job_description' in form data."}), 400
+
+        results = []
+
+        # Check for ZIP file upload
+        if "zip_file" in request.files:
+            zip_file = request.files["zip_file"]
+            if zip_file and zip_file.filename.lower().endswith(".zip"):
+                try:
+                    with zipfile.ZipFile(io.BytesIO(zip_file.read())) as zf:
+                        for name in zf.namelist():
+                            if name.lower().endswith(".pdf"):
+                                try:
+                                    file_bytes = zf.read(name)
+                                    result = _process_single_resume(
+                                        file_bytes, name, jd_text
+                                    )
+                                    results.append(result)
+                                except Exception as e:
+                                    results.append({
+                                        "filename": name,
+                                        "predicted_role": None,
+                                        "match_score": None,
+                                        "status": "Failed to parse",
+                                        "error": str(e),
+                                    })
+                except zipfile.BadZipFile:
+                    return jsonify({"error": "Invalid ZIP file."}), 400
+
+        # Check for multiple file uploads
+        elif "files" in request.files:
+            uploaded_files = request.files.getlist("files")
+            for pdf_file in uploaded_files:
+                if pdf_file and pdf_file.filename.lower().endswith(".pdf"):
+                    try:
+                        file_bytes = pdf_file.read()
+                        result = _process_single_resume(
+                            file_bytes, pdf_file.filename, jd_text
+                        )
+                        results.append(result)
+                    except Exception as e:
+                        results.append({
+                            "filename": pdf_file.filename,
+                            "predicted_role": None,
+                            "match_score": None,
+                            "status": "Failed to parse",
+                            "error": str(e),
+                        })
+
+        else:
+            return jsonify(
+                {"error": "Provide PDF files via 'files' field or a ZIP via 'zip_file'."}
+            ), 400
+
+        # Sort by match_score (descending), with N/A scores at the bottom
+        def sort_key(r):
+            score = r.get("match_score")
+            if score is None:
+                return -1
+            return score
+
+        sorted_results = sorted(
+            results, key=sort_key, reverse=True
+        )
+
+        return jsonify({
+            "results": results,
+            "sorted_by_score": sorted_results,
+        }), 200
+
+    except Exception as e:
+        app.logger.error(f"[/batch] Unexpected error: {e}", exc_info=True)
         return jsonify({"error": "Internal server error. Check server logs."}), 500
 
 

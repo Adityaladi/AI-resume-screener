@@ -1,0 +1,629 @@
+{
+  "info": {
+    "_postman_id": "ai-resume-screener-api",
+    "name": "AI Resume Screener API",
+    "description": "Complete API collection for AI Resume Screener - an ML-powered resume classification and matching service.\n\n## Features\n- Role prediction from PDF or text\n- Semantic matching between resumes and job descriptions\n- Batch processing for multiple resumes\n\n## Authentication\nAll endpoints except `/health` require an API key passed in the `X-API-Key` header.\n\n## Rate Limiting\nDefault: 100 requests per minute per IP address.\n\n## Documentation\n- Full docs: docs/API_DOCUMENTATION.md\n- OpenAPI spec: openapi.yaml\n- Swagger UI: http://localhost:5000/api/docs",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "version": "1.0.0"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      {
+        "key": "key",
+        "value": "X-API-Key",
+        "type": "string"
+      },
+      {
+        "key": "value",
+        "value": "{{api_key}}",
+        "type": "string"
+      },
+      {
+        "key": "in",
+        "value": "header",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:5000",
+      "type": "string"
+    },
+    {
+      "key": "api_key",
+      "value": "your-api-key-here",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health & Status",
+      "description": "Health check and status endpoints",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/health",
+              "host": ["{{base_url}}"],
+              "path": ["health"]
+            },
+            "description": "Check API health status and model availability.\n\nThis endpoint does NOT require authentication."
+          },
+          "response": [
+            {
+              "name": "Healthy Response",
+              "originalRequest": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{base_url}}/health",
+                  "host": ["{{base_url}}"],
+                  "path": ["health"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"status\": \"healthy\",\n  \"models_loaded\": true,\n  \"version\": \"1.0.0\",\n  \"timestamp\": \"2024-01-15T10:30:00Z\"\n}"
+            },
+            {
+              "name": "Models Not Loaded",
+              "originalRequest": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{base_url}}/health",
+                  "host": ["{{base_url}}"],
+                  "path": ["health"]
+                }
+              },
+              "status": "Service Unavailable",
+              "code": 503,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"status\": \"unhealthy\",\n  \"models_loaded\": false,\n  \"error\": \"Models not loaded\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Prediction",
+      "description": "Resume role prediction endpoints",
+      "item": [
+        {
+          "name": "Predict from PDF File",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "",
+                  "description": "PDF resume file (max 10 MB)"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/predict",
+              "host": ["{{base_url}}"],
+              "path": ["predict"]
+            },
+            "description": "Predict job role from a PDF resume file.\n\n**Supported formats:** PDF only\n**Max file size:** 10 MB"
+          },
+          "response": [
+            {
+              "name": "Successful Prediction",
+              "originalRequest": {
+                "method": "POST",
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "file",
+                      "type": "file",
+                      "src": "resume.pdf"
+                    }
+                  ]
+                },
+                "url": {
+                  "raw": "{{base_url}}/predict",
+                  "host": ["{{base_url}}"],
+                  "path": ["predict"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"predicted_role\": \"ENGINEERING\",\n  \"confidence\": 0.8723,\n  \"processing_time_ms\": 145.23,\n  \"top_predictions\": [\n    {\"role\": \"ENGINEERING\", \"probability\": 0.8723},\n    {\"role\": \"INFORMATION-TECHNOLOGY\", \"probability\": 0.0891},\n    {\"role\": \"CONSULTANT\", \"probability\": 0.0234}\n  ]\n}"
+            },
+            {
+              "name": "Unauthorized",
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"error\": \"Missing or invalid API key\",\n  \"message\": \"Provide a valid API key in the X-API-Key header\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Predict from Text",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Senior Software Engineer with 8+ years of experience in Python, Java, and cloud technologies.\\n\\nEXPERIENCE:\\n- Led development of microservices architecture using Docker and Kubernetes\\n- Designed and implemented RESTful APIs serving 1M+ requests per day\\n- Mentored team of 5 junior engineers\\n\\nSKILLS:\\nPython, Java, AWS, Docker, Kubernetes, PostgreSQL, Redis, React\\n\\nEDUCATION:\\nMaster of Computer Science, Stanford University, 2015\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/predict",
+              "host": ["{{base_url}}"],
+              "path": ["predict"]
+            },
+            "description": "Predict job role from resume text content.\n\n**Content-Type:** application/json\n**Min text length:** 50 characters"
+          },
+          "response": [
+            {
+              "name": "Successful Prediction",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"text\": \"Senior Software Engineer with 8+ years of experience...\"\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/predict",
+                  "host": ["{{base_url}}"],
+                  "path": ["predict"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"predicted_role\": \"ENGINEERING\",\n  \"confidence\": 0.9145,\n  \"processing_time_ms\": 78.45,\n  \"top_predictions\": [\n    {\"role\": \"ENGINEERING\", \"probability\": 0.9145},\n    {\"role\": \"INFORMATION-TECHNOLOGY\", \"probability\": 0.0523},\n    {\"role\": \"CONSULTANT\", \"probability\": 0.0189}\n  ]\n}"
+            },
+            {
+              "name": "Validation Error - Text Too Short",
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"error\": \"Text too short\",\n  \"message\": \"Resume text must be at least 50 characters\",\n  \"min_length\": 50,\n  \"provided_length\": 25\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Matching",
+      "description": "Resume-job matching endpoints",
+      "item": [
+        {
+          "name": "Match Resume with Job",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resume_text\": \"Senior Software Engineer with 8+ years of experience in Python, Java, and cloud technologies. Led development of microservices architecture using Docker and Kubernetes. Designed and implemented RESTful APIs serving 1M+ requests per day.\",\n  \"job_description\": \"We are looking for a Senior Software Engineer to join our backend team.\\n\\nRequirements:\\n- 5+ years of Python development experience\\n- Experience with cloud platforms (AWS/GCP/Azure)\\n- Strong knowledge of microservices architecture\\n- Experience with containerization (Docker, Kubernetes)\\n- Database design and optimization skills\",\n  \"required_role\": \"ENGINEERING\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/match",
+              "host": ["{{base_url}}"],
+              "path": ["match"]
+            },
+            "description": "Calculate semantic similarity between a resume and job description.\n\n**Match Levels:**\n- High Match: ≥ 80%\n- Medium Match: 60-79%\n- Low Match: < 60%\n\n**Optional:** Specify `required_role` to also check if the predicted role matches."
+          },
+          "response": [
+            {
+              "name": "High Match",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"resume_text\": \"Senior Software Engineer...\",\n  \"job_description\": \"We are looking for a Senior Software Engineer...\",\n  \"required_role\": \"ENGINEERING\"\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/match",
+                  "host": ["{{base_url}}"],
+                  "path": ["match"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"match_score\": 0.8534,\n  \"match_level\": \"High Match\",\n  \"predicted_role\": \"ENGINEERING\",\n  \"role_confidence\": 0.9145,\n  \"role_match\": true,\n  \"processing_time_ms\": 98.45\n}"
+            },
+            {
+              "name": "Medium Match",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"match_score\": 0.6823,\n  \"match_level\": \"Medium Match\",\n  \"predicted_role\": \"INFORMATION-TECHNOLOGY\",\n  \"role_confidence\": 0.7234,\n  \"role_match\": false,\n  \"processing_time_ms\": 112.34\n}"
+            },
+            {
+              "name": "Low Match",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"match_score\": 0.3245,\n  \"match_level\": \"Low Match\",\n  \"predicted_role\": \"SALES\",\n  \"role_confidence\": 0.6534,\n  \"role_match\": false,\n  \"processing_time_ms\": 87.23\n}"
+            }
+          ]
+        },
+        {
+          "name": "Match without Required Role",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resume_text\": \"Certified Public Accountant with 6+ years of experience in financial reporting and auditing. Managed financial close process for $50M revenue company. Prepared quarterly and annual financial statements.\",\n  \"job_description\": \"We are seeking a Senior Accountant to join our finance team. CPA certification required. 5+ years of experience in financial reporting. Strong knowledge of GAAP and IFRS.\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/match",
+              "host": ["{{base_url}}"],
+              "path": ["match"]
+            },
+            "description": "Match resume with job description without specifying a required role.\n\nThe response will include the predicted role but no role_match field."
+          },
+          "response": [
+            {
+              "name": "Successful Match",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"match_score\": 0.8912,\n  \"match_level\": \"High Match\",\n  \"predicted_role\": \"ACCOUNTANT\",\n  \"role_confidence\": 0.9234,\n  \"processing_time_ms\": 95.67\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Batch Processing",
+      "description": "Bulk resume processing endpoints",
+      "item": [
+        {
+          "name": "Batch Process - Multiple Files",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "files",
+                  "type": "file",
+                  "src": "",
+                  "description": "First PDF resume"
+                },
+                {
+                  "key": "files",
+                  "type": "file",
+                  "src": "",
+                  "description": "Second PDF resume"
+                },
+                {
+                  "key": "files",
+                  "type": "file",
+                  "src": "",
+                  "description": "Third PDF resume"
+                },
+                {
+                  "key": "job_description",
+                  "value": "We are looking for a Senior Software Engineer with Python experience and cloud platform knowledge.",
+                  "type": "text",
+                  "description": "Job description for matching (optional)"
+                },
+                {
+                  "key": "required_role",
+                  "value": "ENGINEERING",
+                  "type": "text",
+                  "description": "Required job role (optional)"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/batch",
+              "host": ["{{base_url}}"],
+              "path": ["batch"]
+            },
+            "description": "Process multiple PDF resume files in a single request.\n\n**Limits:**\n- Maximum 50 files per request\n- Maximum 10 MB per file\n\n**Optional parameters:**\n- `job_description`: For matching scores\n- `required_role`: For role matching"
+          },
+          "response": [
+            {
+              "name": "Successful Batch",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"total_processed\": 3,\n  \"successful\": 3,\n  \"failed\": 0,\n  \"processing_time_ms\": 1245.67,\n  \"results\": [\n    {\n      \"filename\": \"resume1.pdf\",\n      \"status\": \"success\",\n      \"predicted_role\": \"ENGINEERING\",\n      \"confidence\": 0.8912,\n      \"match_score\": 0.8534,\n      \"match_level\": \"High Match\",\n      \"role_match\": true\n    },\n    {\n      \"filename\": \"resume2.pdf\",\n      \"status\": \"success\",\n      \"predicted_role\": \"ENGINEERING\",\n      \"confidence\": 0.7823,\n      \"match_score\": 0.7234,\n      \"match_level\": \"Medium Match\",\n      \"role_match\": true\n    },\n    {\n      \"filename\": \"resume3.pdf\",\n      \"status\": \"success\",\n      \"predicted_role\": \"SALES\",\n      \"confidence\": 0.6534,\n      \"match_score\": 0.4123,\n      \"match_level\": \"Low Match\",\n      \"role_match\": false\n    }\n  ]\n}"
+            },
+            {
+              "name": "Partial Success",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"total_processed\": 3,\n  \"successful\": 2,\n  \"failed\": 1,\n  \"processing_time_ms\": 987.34,\n  \"results\": [\n    {\n      \"filename\": \"resume1.pdf\",\n      \"status\": \"success\",\n      \"predicted_role\": \"ENGINEERING\",\n      \"confidence\": 0.8912\n    },\n    {\n      \"filename\": \"resume2.pdf\",\n      \"status\": \"success\",\n      \"predicted_role\": \"HR\",\n      \"confidence\": 0.7234\n    },\n    {\n      \"filename\": \"corrupted.pdf\",\n      \"status\": \"failed\",\n      \"error\": \"Unable to extract text from PDF\"\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Batch Process - ZIP File",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "zip_file",
+                  "type": "file",
+                  "src": "",
+                  "description": "ZIP file containing PDF resumes"
+                },
+                {
+                  "key": "job_description",
+                  "value": "We are looking for a Data Analyst with SQL and Python experience.",
+                  "type": "text",
+                  "description": "Job description for matching (optional)"
+                },
+                {
+                  "key": "required_role",
+                  "value": "BUSINESS-DEVELOPMENT",
+                  "type": "text",
+                  "description": "Required job role (optional)"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/batch",
+              "host": ["{{base_url}}"],
+              "path": ["batch"]
+            },
+            "description": "Process multiple resumes from a ZIP archive.\n\n**Limits:**\n- Maximum 100 PDF files in ZIP\n- Maximum 50 MB total ZIP size\n\nOnly PDF files in the ZIP will be processed. Non-PDF files are ignored."
+          },
+          "response": [
+            {
+              "name": "Successful ZIP Batch",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"total_processed\": 10,\n  \"successful\": 9,\n  \"failed\": 1,\n  \"processing_time_ms\": 4523.89,\n  \"results\": [\n    {\n      \"filename\": \"candidate_001.pdf\",\n      \"status\": \"success\",\n      \"predicted_role\": \"BUSINESS-DEVELOPMENT\",\n      \"confidence\": 0.8723,\n      \"match_score\": 0.7845,\n      \"match_level\": \"Medium Match\",\n      \"role_match\": true\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Batch Process - Prediction Only",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "files",
+                  "type": "file",
+                  "src": "",
+                  "description": "PDF resume file"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/batch",
+              "host": ["{{base_url}}"],
+              "path": ["batch"]
+            },
+            "description": "Batch process resumes for role prediction only (no job matching).\n\nOmit `job_description` and `required_role` to get predictions without match scores."
+          },
+          "response": [
+            {
+              "name": "Prediction Only Response",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"total_processed\": 2,\n  \"successful\": 2,\n  \"failed\": 0,\n  \"processing_time_ms\": 678.45,\n  \"results\": [\n    {\n      \"filename\": \"resume1.pdf\",\n      \"status\": \"success\",\n      \"predicted_role\": \"HEALTHCARE\",\n      \"confidence\": 0.8912\n    },\n    {\n      \"filename\": \"resume2.pdf\",\n      \"status\": \"success\",\n      \"predicted_role\": \"FINANCE\",\n      \"confidence\": 0.7645\n    }\n  ]\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Error Examples",
+      "description": "Example error responses for testing error handling",
+      "item": [
+        {
+          "name": "401 - Missing API Key",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Software Engineer with Python experience\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/predict",
+              "host": ["{{base_url}}"],
+              "path": ["predict"]
+            },
+            "description": "Request without API key to test 401 error handling."
+          },
+          "response": [
+            {
+              "name": "Unauthorized",
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"error\": \"Missing or invalid API key\",\n  \"message\": \"Provide a valid API key in the X-API-Key header\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "400 - Invalid Request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"invalid_field\": \"test\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/predict",
+              "host": ["{{base_url}}"],
+              "path": ["predict"]
+            },
+            "description": "Request with invalid payload to test 400 error handling."
+          },
+          "response": [
+            {
+              "name": "Bad Request",
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"error\": \"Invalid request\",\n  \"message\": \"Provide either 'file' (PDF) or 'text' (resume content)\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "413 - File Too Large",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "",
+                  "description": "Large PDF file (> 10 MB)"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/predict",
+              "host": ["{{base_url}}"],
+              "path": ["predict"]
+            },
+            "description": "Upload file larger than 10 MB to test 413 error handling."
+          },
+          "response": [
+            {
+              "name": "Payload Too Large",
+              "status": "Payload Too Large",
+              "code": 413,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"error\": \"File too large\",\n  \"message\": \"Maximum file size is 10 MB\",\n  \"max_size_mb\": 10\n}"
+            }
+          ]
+        },
+        {
+          "name": "429 - Rate Limit Exceeded",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/health",
+              "host": ["{{base_url}}"],
+              "path": ["health"]
+            },
+            "description": "Example rate limit response (trigger by exceeding 100 requests/min)."
+          },
+          "response": [
+            {
+              "name": "Rate Limit Exceeded",
+              "status": "Too Many Requests",
+              "code": 429,
+              "header": [
+                {
+                  "key": "X-RateLimit-Limit",
+                  "value": "100"
+                },
+                {
+                  "key": "X-RateLimit-Remaining",
+                  "value": "0"
+                },
+                {
+                  "key": "X-RateLimit-Reset",
+                  "value": "1705312260"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"error\": \"Rate limit exceeded\",\n  \"message\": \"Too many requests. Please retry after 60 seconds.\",\n  \"retry_after\": 60\n}"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Log request details",
+          "console.log('Request:', pm.request.method, pm.request.url.toString());"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Common tests for all requests",
+          "pm.test('Response time is acceptable', function() {",
+          "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+          "});",
+          "",
+          "// Log response for debugging",
+          "console.log('Response:', pm.response.code, pm.response.status);"
+        ]
+      }
+    }
+  ]
+}

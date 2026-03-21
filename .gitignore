@@ -1,33 +1,74 @@
-# Virtual Environment
+# Data files
+data/resumes.csv
+data/resumes_final.csv
+data/resumes_new.txt
+data/resumes_new_clean.csv
+data/*.csv
+data/*.txt
+
+# Model files (large binary files, not for version control)
+models/*.pkl
+models/*.joblib
+models/classifier.pkl
+models/label_encoder.pkl
+
+# Python virtual environment
 venv/
-env/
-.venv/
-
-# Python cache
 __pycache__/
-*.py[cod]
-*.pyo
-*.pyd
-.Python
+*.pyc
 
-# Environment / Secrets
+# Environment files
 .env
-.env.*
-*.env
+.env.local
+
+# OpenCode and Claude settings (contains secrets)
+.opencode/opencode.json
+.claude/settings.local.json
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Build artifacts
+dist/
+build/
+*.egg-info/
 
 # IDE
 .vscode/
 .idea/
 *.swp
+*.swo
 
-# Build / dist
-dist/
-build/
-*.egg-info/
+# Jupyter
+.ipynb_checkpoints/
 
 # Logs
 *.log
+logs/
 
-# OS
-.DS_Store
-Thumbs.db
+# Node modules
+node_modules/
+package-lock.json
+
+# Coverage
+.coverage
+htmlcov/
+coverage.xml
+
+# Cache
+models/cache/
+.pytest_cache/
+
+# Windows artifacts
+nul
+
+# Confusion matrices (generated during training)
+models/confusion_matrix_*.png
+models/tuning_log.txt
+
+# Training output
+training_output.txt
+
+# Embeddings cache (large files)
+models/*.npy

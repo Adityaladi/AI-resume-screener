@@ -1,0 +1,191 @@
+# ============================================================================
+# AI Resume Screener - Docker Compose Configuration
+# Supports: development, testing, and production environments
+# ============================================================================
+
+version: '3.8'
+
+services:
+  # ──────────────────────────────────────────────────────────────────────────
+  # Production Service
+  # ──────────────────────────────────────────────────────────────────────────
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: application
+    container_name: ai-resume-screener
+    ports:
+      - "${PORT:-5000}:5000"
+    environment:
+      - PORT=5000
+      - FLASK_DEBUG=false
+      - API_KEY_REQUIRED=${API_KEY_REQUIRED:-true}
+      - API_KEYS=${API_KEYS:-}
+      - RATE_LIMIT_ENABLED=${RATE_LIMIT_ENABLED:-true}
+      - RATE_LIMIT_REQUESTS=${RATE_LIMIT_REQUESTS:-100}
+      - RATE_LIMIT_WINDOW=${RATE_LIMIT_WINDOW:-60}
+      - WORKERS=${WORKERS:-4}
+      - TIMEOUT=${TIMEOUT:-120}
+    volumes:
+      # Mount logs directory for persistent logging
+      - ./logs:/app/logs
+      # Mount models directory (if you want to update models without rebuild)
+      - ./models:/app/models:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import requests; requests.get('http://localhost:5000/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - resume-screener-network
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # Development Service
+  # ──────────────────────────────────────────────────────────────────────────
+  app-dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: development
+    container_name: ai-resume-screener-dev
+    ports:
+      - "${DEV_PORT:-5001}:5000"
+    environment:
+      - PORT=5000
+      - FLASK_DEBUG=true
+      - API_KEY_REQUIRED=false
+      - RATE_LIMIT_ENABLED=false
+    volumes:
+      # Mount source code for hot-reload during development
+      - ./app:/app/app
+      - ./utils:/app/utils
+      - ./tests:/app/tests
+      - ./models:/app/models
+      - ./logs:/app/logs
+    command: python app/app.py
+    networks:
+      - resume-screener-network
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # Testing Service
+  # ──────────────────────────────────────────────────────────────────────────
+  test:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: testing
+    container_name: ai-resume-screener-test
+    environment:
+      - PYTEST_TIMEOUT=300
+      - API_KEY_REQUIRED=false
+      - RATE_LIMIT_ENABLED=false
+    volumes:
+      # Mount source code and tests
+      - ./app:/app/app
+      - ./utils:/app/utils
+      - ./tests:/app/tests
+      - ./models:/app/models
+      # Mount coverage reports
+      - ./htmlcov:/app/htmlcov
+      - ./.coverage:/app/.coverage
+    command: pytest tests/ -v --cov=app --cov=utils --cov-report=html --cov-report=term-missing
+    networks:
+      - resume-screener-network
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # Streamlit UI (Optional - for local development)
+  # ──────────────────────────────────────────────────────────────────────────
+  streamlit:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: development
+    container_name: ai-resume-screener-ui
+    ports:
+      - "${STREAMLIT_PORT:-8501}:8501"
+    environment:
+      - API_URL=http://app:5000
+    volumes:
+      - ./app:/app/app
+    command: streamlit run app/streamlit_app.py --server.port=8501 --server.address=0.0.0.0
+    depends_on:
+      - app
+    networks:
+      - resume-screener-network
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # Load Testing Services (Day 9)
+  # Enable with profile: --profile load-test
+  # ──────────────────────────────────────────────────────────────────────────
+  load-locust:
+    image: locustio/locust:2.31.6
+    profiles: ["load-test"]
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      - API_KEY=${LOAD_TEST_API_KEY:-}
+      - LOAD_TEST_DATA_FILE=/workspace/load_tests/payloads.json
+    volumes:
+      - ./load_tests:/workspace/load_tests:ro
+    command:
+      - "-f"
+      - "/workspace/load_tests/locustfile.py"
+      - "--host"
+      - "http://app:5000"
+      - "--headless"
+      - "-u"
+      - "${LOCUST_USERS:-40}"
+      - "-r"
+      - "${LOCUST_SPAWN_RATE:-10}"
+      - "--run-time"
+      - "${LOCUST_DURATION:-2m}"
+    networks:
+      - resume-screener-network
+
+  load-k6-smoke:
+    image: grafana/k6:0.51.0
+    profiles: ["load-test"]
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      - BASE_URL=http://app:5000
+      - API_KEY=${LOAD_TEST_API_KEY:-}
+    volumes:
+      - ./load_tests:/workspace/load_tests:ro
+    command: ["run", "/workspace/load_tests/k6_smoke.js"]
+    networks:
+      - resume-screener-network
+
+  load-k6-stress:
+    image: grafana/k6:0.51.0
+    profiles: ["load-test"]
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      - BASE_URL=http://app:5000
+      - API_KEY=${LOAD_TEST_API_KEY:-}
+    volumes:
+      - ./load_tests:/workspace/load_tests:ro
+    command: ["run", "/workspace/load_tests/k6_stress.js"]
+    networks:
+      - resume-screener-network
+
+# ────────────────────────────────────────────────────────────────────────────
+# Networks
+# ────────────────────────────────────────────────────────────────────────────
+networks:
+  resume-screener-network:
+    driver: bridge
+
+# ────────────────────────────────────────────────────────────────────────────
+# Volumes (optional - for persistent data)
+# ────────────────────────────────────────────────────────────────────────────
+volumes:
+  logs:
+    driver: local

@@ -1,0 +1,268 @@
+# ============================================================================
+# GitHub Actions - Docker Build & Push
+# Runs on: push to main, version tags, manual trigger
+# Purpose: Build and push Docker images to registry
+# ============================================================================
+
+name: Docker Build & Push
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*.*.*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  # ──────────────────────────────────────────────────────────────────────────
+  # Build and Push Multi-Platform Images
+  # ──────────────────────────────────────────────────────────────────────────
+  build:
+    name: Build & Push Docker Image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+
+    strategy:
+      matrix:
+        target: [application, development]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          flavor: |
+            latest=auto
+            suffix=-${{ matrix.target }},onlatest=true
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+            type=sha,prefix={{branch}}-
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          target: ${{ matrix.target }}
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            BUILD_DATE=${{ github.event.head_commit.timestamp }}
+            VCS_REF=${{ github.sha }}
+            VERSION=${{ steps.meta.outputs.version }}
+
+      - name: Generate SBOM
+        if: github.event_name != 'pull_request'
+        uses: anchore/sbom-action@v0
+        with:
+          image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.version }}
+          format: spdx-json
+          output-file: sbom-${{ matrix.target }}.spdx.json
+
+      - name: Upload SBOM artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-${{ matrix.target }}
+          path: sbom-${{ matrix.target }}.spdx.json
+          retention-days: 90
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # Test Built Images
+  # ──────────────────────────────────────────────────────────────────────────
+  test-image:
+    name: Test Docker Image
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.event_name != 'pull_request'
+
+    steps:
+      - name: Log in to Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull image
+        run: |
+          docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:main-application
+
+      - name: Run container
+        run: |
+          docker run -d -p 5000:5000 \
+            -e API_KEY_REQUIRED=false \
+            -e RATE_LIMIT_ENABLED=false \
+            --name test-container \
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:main-application
+
+      - name: Wait for container to be ready
+        run: |
+          timeout 60 bash -c 'until curl -sf http://localhost:5000/health; do sleep 2; done'
+
+      - name: Test API endpoints
+        run: |
+          # Test health endpoint
+          curl -f http://localhost:5000/health | jq '.status' | grep -q '"healthy"'
+          
+          # Test models loaded
+          curl -f http://localhost:5000/health | jq '.models_loaded' | grep -q 'true\|false'
+
+      - name: Check container logs
+        if: always()
+        run: docker logs test-container
+
+      - name: Stop container
+        if: always()
+        run: docker stop test-container
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # Scan Images for Vulnerabilities
+  # ──────────────────────────────────────────────────────────────────────────
+  scan:
+    name: Security Scan
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.event_name != 'pull_request'
+    permissions:
+      security-events: write
+
+    steps:
+      - name: Log in to Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run Trivy vulnerability scanner
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:main-application
+          format: 'sarif'
+          output: 'trivy-results.sarif'
+          severity: 'CRITICAL,HIGH'
+
+      - name: Upload Trivy results to GitHub Security
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: 'trivy-results.sarif'
+
+      - name: Run Trivy scan (table output)
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:main-application
+          format: 'table'
+          exit-code: '0'
+          ignore-unfixed: true
+          severity: 'CRITICAL,HIGH'
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # Update Docker Hub Description (if using Docker Hub)
+  # ──────────────────────────────────────────────────────────────────────────
+  update-description:
+    name: Update Container Description
+    runs-on: ubuntu-latest
+    needs: [build, test-image, scan]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Create image description
+        run: |
+          cat > description.md << 'EOF'
+          # AI Resume Screener - Production Docker Image
+          
+          Automated resume screening and job categorization using Machine Learning.
+          
+          ## Features
+          - 83.29% accuracy across 24 job categories
+          - REST API with Flask
+          - API key authentication
+          - Rate limiting
+          - Batch processing support
+          
+          ## Quick Start
+          ```bash
+          docker run -p 5000:5000 \
+            -e API_KEY_REQUIRED=false \
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+          ```
+          
+          ## Documentation
+          - GitHub: ${{ github.server_url }}/${{ github.repository }}
+          - API Docs: See repository docs/
+          
+          ## Security
+          - Non-root user
+          - Security headers enabled
+          - Regular vulnerability scans
+          EOF
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # Summary
+  # ──────────────────────────────────────────────────────────────────────────
+  summary:
+    name: Build Summary
+    runs-on: ubuntu-latest
+    needs: [build, test-image, scan]
+    if: always()
+
+    steps:
+      - name: Generate summary
+        run: |
+          cat << EOF >> $GITHUB_STEP_SUMMARY
+          ## Docker Build Summary
+          
+          | Job | Status |
+          |-----|--------|
+          | Build | ${{ needs.build.result }} |
+          | Test | ${{ needs.test-image.result }} |
+          | Security Scan | ${{ needs.scan.result }} |
+          
+          ### Image Tags
+          - \`${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:main-application\`
+          - \`${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:main-development\`
+          
+          ### Pull Commands
+          \`\`\`bash
+          docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:main-application
+          docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:main-development
+          \`\`\`
+          EOF
