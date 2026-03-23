@@ -31,11 +31,30 @@ import pytest
 
 # Valid job categories from the dataset
 VALID_CATEGORIES = [
-    'HR', 'DESIGNER', 'INFORMATION-TECHNOLOGY', 'TEACHER', 'ADVOCATE',
-    'BUSINESS-DEVELOPMENT', 'HEALTHCARE', 'FITNESS', 'AGRICULTURE', 'BPO',
-    'SALES', 'CONSULTANT', 'DIGITAL-MEDIA', 'AUTOMOBILE', 'CHEF', 'FINANCE',
-    'APPAREL', 'ENGINEERING', 'ACCOUNTANT', 'CONSTRUCTION', 'PUBLIC-RELATIONS',
-    'BANKING', 'ARTS', 'AVIATION'
+    "HR",
+    "DESIGNER",
+    "INFORMATION-TECHNOLOGY",
+    "TEACHER",
+    "ADVOCATE",
+    "BUSINESS-DEVELOPMENT",
+    "HEALTHCARE",
+    "FITNESS",
+    "AGRICULTURE",
+    "BPO",
+    "SALES",
+    "CONSULTANT",
+    "DIGITAL-MEDIA",
+    "AUTOMOBILE",
+    "CHEF",
+    "FINANCE",
+    "APPAREL",
+    "ENGINEERING",
+    "ACCOUNTANT",
+    "CONSTRUCTION",
+    "PUBLIC-RELATIONS",
+    "BANKING",
+    "ARTS",
+    "AVIATION",
 ]
 
 
@@ -306,7 +325,7 @@ def realistic_job_descriptions():
             - Experience selling to financial services
             - MEDDIC or Challenger Sale trained
             - Startup to enterprise scaling experience
-        """
+        """,
     }
 
 
@@ -318,25 +337,29 @@ def mock_models_for_integration():
     """
     mock_classifier = MagicMock()
     mock_encoder = MagicMock()
-    
+
     # Setup encoder with real categories
     mock_encoder.classes_ = np.array(VALID_CATEGORIES)
     mock_encoder.inverse_transform = lambda x: [VALID_CATEGORIES[i] for i in x]
-    
+
     # Setup classifier with probabilistic predictions
     def mock_predict_proba(embeddings):
         # Return probabilities favoring INFORMATION-TECHNOLOGY for tech resumes
-        probs = np.random.dirichlet(np.ones(len(VALID_CATEGORIES)), size=len(embeddings))
+        probs = np.random.dirichlet(
+            np.ones(len(VALID_CATEGORIES)), size=len(embeddings)
+        )
         # Boost IT category
-        it_idx = VALID_CATEGORIES.index('INFORMATION-TECHNOLOGY')
+        it_idx = VALID_CATEGORIES.index("INFORMATION-TECHNOLOGY")
         probs[:, it_idx] += 0.5
         probs = probs / probs.sum(axis=1, keepdims=True)
         return probs
-    
+
     mock_classifier.predict_proba = mock_predict_proba
-    mock_classifier.predict = lambda x: [np.argmax(mock_predict_proba(x)[i]) for i in range(len(x))]
+    mock_classifier.predict = lambda x: [
+        np.argmax(mock_predict_proba(x)[i]) for i in range(len(x))
+    ]
     mock_classifier.st_model_name_ = "all-MiniLM-L6-v2"
-    
+
     return mock_classifier, mock_encoder
 
 
@@ -344,37 +367,40 @@ def mock_models_for_integration():
 # PREPROCESSING INTEGRATION TESTS
 # ═══════════════════════════════════════════════════════════════════════════════
 
+
 @pytest.mark.integration
 class TestPreprocessingPipeline:
     """Test text preprocessing pipeline integration."""
 
-    def test_clean_text_preserves_technical_skills(self, realistic_software_engineer_resume):
+    def test_clean_text_preserves_technical_skills(
+        self, realistic_software_engineer_resume
+    ):
         """Cleaned text preserves important technical terms."""
         from utils.preprocessor import clean_text
-        
+
         cleaned = clean_text(realistic_software_engineer_resume)
-        
+
         # Technical skills should be preserved (possibly lemmatized/normalized)
-        assert 'python' in cleaned.lower()
+        assert "python" in cleaned.lower()
         # Note: NLTK lemmatizer converts "kubernetes" → "kubernete"
-        assert 'kubernete' in cleaned.lower() or 'kubernetes' in cleaned.lower()
-        assert 'aws' in cleaned.lower() or 'amazon' in cleaned.lower()
+        assert "kubernete" in cleaned.lower() or "kubernetes" in cleaned.lower()
+        assert "aws" in cleaned.lower() or "amazon" in cleaned.lower()
 
     def test_clean_text_handles_all_resume_types(
         self,
         realistic_software_engineer_resume,
         realistic_data_science_resume,
         realistic_hr_resume,
-        realistic_sales_resume
+        realistic_sales_resume,
     ):
         """All resume types clean without errors."""
         from utils.preprocessor import clean_text
-        
+
         for resume in [
             realistic_software_engineer_resume,
             realistic_data_science_resume,
             realistic_hr_resume,
-            realistic_sales_resume
+            realistic_sales_resume,
         ]:
             cleaned = clean_text(resume)
             assert isinstance(cleaned, str)
@@ -382,17 +408,19 @@ class TestPreprocessingPipeline:
             # Should reduce text length (removing stopwords, etc.)
             assert len(cleaned) < len(resume)
 
-    def test_keyword_extraction_finds_relevant_terms(self, realistic_data_science_resume):
+    def test_keyword_extraction_finds_relevant_terms(
+        self, realistic_data_science_resume
+    ):
         """Keyword extraction finds domain-relevant terms."""
         from utils.preprocessor import extract_keywords
-        
+
         keywords = extract_keywords(realistic_data_science_resume, top_n=30)
-        
+
         # Should find data science related keywords
-        keyword_str = ' '.join(keywords).lower()
-        data_terms = ['data', 'machine', 'learning', 'model', 'python', 'statistics']
+        keyword_str = " ".join(keywords).lower()
+        data_terms = ["data", "machine", "learning", "model", "python", "statistics"]
         found_terms = [t for t in data_terms if t in keyword_str]
-        
+
         # At least half the expected terms should be found
         assert len(found_terms) >= len(data_terms) // 2
 
@@ -400,6 +428,7 @@ class TestPreprocessingPipeline:
 # ═══════════════════════════════════════════════════════════════════════════════
 # SCREENER INTEGRATION TESTS
 # ═══════════════════════════════════════════════════════════════════════════════
+
 
 @pytest.mark.integration
 class TestScreenerIntegration:
@@ -410,58 +439,65 @@ class TestScreenerIntegration:
     ):
         """predict_role returns a valid job category."""
         mock_clf, mock_enc = mock_models_for_integration
-        
-        with patch('utils.screener._classifier', mock_clf), \
-             patch('utils.screener._label_encoder', mock_enc), \
-             patch('utils.screener._get_st_model') as mock_st:
-            
+
+        with (
+            patch("utils.screener._classifier", mock_clf),
+            patch("utils.screener._label_encoder", mock_enc),
+            patch("utils.screener._get_st_model") as mock_st,
+        ):
             # Mock sentence transformer
             mock_st_instance = MagicMock()
             mock_st_instance.encode.return_value = np.random.randn(1, 384)
             mock_st.return_value = mock_st_instance
-            
+
             from utils.screener import predict_role
+
             result = predict_role(realistic_software_engineer_resume)
-            
-            assert 'predicted_role' in result
-            assert result['predicted_role'] in VALID_CATEGORIES
-            assert 'confidence' in result
-            assert '%' in result['confidence']
+
+            assert "predicted_role" in result
+            assert result["predicted_role"] in VALID_CATEGORIES
+            assert "confidence" in result
+            assert "%" in result["confidence"]
 
     def test_predict_role_top3_are_valid(
         self, realistic_software_engineer_resume, mock_models_for_integration
     ):
         """predict_role top_3 contains valid categories."""
         mock_clf, mock_enc = mock_models_for_integration
-        
-        with patch('utils.screener._classifier', mock_clf), \
-             patch('utils.screener._label_encoder', mock_enc), \
-             patch('utils.screener._get_st_model') as mock_st:
-            
+
+        with (
+            patch("utils.screener._classifier", mock_clf),
+            patch("utils.screener._label_encoder", mock_enc),
+            patch("utils.screener._get_st_model") as mock_st,
+        ):
             mock_st_instance = MagicMock()
             mock_st_instance.encode.return_value = np.random.randn(1, 384)
             mock_st.return_value = mock_st_instance
-            
+
             from utils.screener import predict_role
+
             result = predict_role(realistic_software_engineer_resume)
-            
-            assert 'top_3' in result
-            assert len(result['top_3']) == 3
-            for item in result['top_3']:
-                assert item['role'] in VALID_CATEGORIES
-                assert 'confidence' in item
+
+            assert "top_3" in result
+            assert len(result["top_3"]) == 3
+            for item in result["top_3"]:
+                assert item["role"] in VALID_CATEGORIES
+                assert "confidence" in item
 
     def test_match_score_returns_complete_response(
-        self, realistic_software_engineer_resume, realistic_job_descriptions,
-        mock_models_for_integration
+        self,
+        realistic_software_engineer_resume,
+        realistic_job_descriptions,
+        mock_models_for_integration,
     ):
         """match_score returns all required fields."""
         mock_clf, mock_enc = mock_models_for_integration
-        
-        with patch('utils.screener._classifier', mock_clf), \
-             patch('utils.screener._label_encoder', mock_enc), \
-             patch('utils.screener._get_st_model') as mock_st:
-            
+
+        with (
+            patch("utils.screener._classifier", mock_clf),
+            patch("utils.screener._label_encoder", mock_enc),
+            patch("utils.screener._get_st_model") as mock_st,
+        ):
             mock_st_instance = MagicMock()
             # Return embeddings with guaranteed positive similarity
             # Use all-ones base with small perturbation
@@ -471,64 +507,74 @@ class TestScreenerIntegration:
             embeddings /= np.linalg.norm(embeddings, axis=1, keepdims=True)
             mock_st_instance.encode.return_value = embeddings
             mock_st.return_value = mock_st_instance
-            
+
             from utils.screener import match_score
+
             result = match_score(
                 realistic_software_engineer_resume,
-                realistic_job_descriptions['software_engineer']
+                realistic_job_descriptions["software_engineer"],
             )
-            
-            assert 'score' in result
-            assert 'matching_keywords' in result
-            assert 'missing_keywords' in result
-            assert 'recommendation' in result
-            
+
+            assert "score" in result
+            assert "matching_keywords" in result
+            assert "missing_keywords" in result
+            assert "recommendation" in result
+
             # Score should be a percentage string
-            assert '%' in result['score']
-            score_value = float(result['score'].replace('%', ''))
-            assert 0 <= score_value <= 100, f"Score {score_value} out of expected range 0-100"
+            assert "%" in result["score"]
+            score_value = float(result["score"].replace("%", ""))
+            assert 0 <= score_value <= 100, (
+                f"Score {score_value} out of expected range 0-100"
+            )
 
     def test_match_score_higher_for_matching_roles(
-        self, realistic_software_engineer_resume, realistic_hr_resume,
-        realistic_job_descriptions, mock_models_for_integration
+        self,
+        realistic_software_engineer_resume,
+        realistic_hr_resume,
+        realistic_job_descriptions,
+        mock_models_for_integration,
     ):
         """Software engineer resume matches better with software JD than HR resume."""
         mock_clf, mock_enc = mock_models_for_integration
-        
-        with patch('utils.screener._classifier', mock_clf), \
-             patch('utils.screener._label_encoder', mock_enc), \
-             patch('utils.screener._get_st_model') as mock_st:
-            
+
+        with (
+            patch("utils.screener._classifier", mock_clf),
+            patch("utils.screener._label_encoder", mock_enc),
+            patch("utils.screener._get_st_model") as mock_st,
+        ):
             # Create mock that returns embeddings with guaranteed positive similarity
             # Use a fixed base vector and add small perturbations to ensure positive cosine
             def mock_encode(texts, **kwargs):
-                base = np.ones((len(texts), 384))  # All-ones base ensures positive dot product
-                perturbation = np.random.randn(len(texts), 384) * 0.1  # Small perturbation
+                base = np.ones(
+                    (len(texts), 384)
+                )  # All-ones base ensures positive dot product
+                perturbation = (
+                    np.random.randn(len(texts), 384) * 0.1
+                )  # Small perturbation
                 embeddings = base + perturbation
                 # Normalize to unit vectors
                 embeddings /= np.linalg.norm(embeddings, axis=1, keepdims=True)
                 return embeddings
-            
+
             mock_st_instance = MagicMock()
             mock_st_instance.encode.side_effect = mock_encode
             mock_st.return_value = mock_st_instance
-            
+
             from utils.screener import match_score
-            
+
             # Note: With mock embeddings, we can't guarantee ordering,
             # but we can verify the function completes successfully
             sw_result = match_score(
                 realistic_software_engineer_resume,
-                realistic_job_descriptions['software_engineer']
+                realistic_job_descriptions["software_engineer"],
             )
             hr_result = match_score(
-                realistic_hr_resume,
-                realistic_job_descriptions['software_engineer']
+                realistic_hr_resume, realistic_job_descriptions["software_engineer"]
             )
-            
+
             # Both should return valid non-negative scores
-            sw_score = float(sw_result['score'].replace('%', ''))
-            hr_score = float(hr_result['score'].replace('%', ''))
+            sw_score = float(sw_result["score"].replace("%", ""))
+            hr_score = float(hr_result["score"].replace("%", ""))
             assert sw_score >= 0, f"Software engineer score was negative: {sw_score}"
             assert hr_score >= 0, f"HR score was negative: {hr_score}"
 
@@ -537,45 +583,54 @@ class TestScreenerIntegration:
 # API INTEGRATION TESTS
 # ═══════════════════════════════════════════════════════════════════════════════
 
+
 @pytest.mark.integration
 class TestAPIIntegration:
     """Test API endpoints with real preprocessing."""
 
     def test_predict_endpoint_full_flow(
-        self, flask_client, realistic_software_engineer_resume, mock_models_for_integration
+        self,
+        flask_client,
+        realistic_software_engineer_resume,
+        mock_models_for_integration,
     ):
         """Test /predict endpoint with real text processing."""
         mock_clf, mock_enc = mock_models_for_integration
-        
-        with patch('utils.screener._classifier', mock_clf), \
-             patch('utils.screener._label_encoder', mock_enc), \
-             patch('utils.screener._get_st_model') as mock_st:
-            
+
+        with (
+            patch("utils.screener._classifier", mock_clf),
+            patch("utils.screener._label_encoder", mock_enc),
+            patch("utils.screener._get_st_model") as mock_st,
+        ):
             mock_st_instance = MagicMock()
             mock_st_instance.encode.return_value = np.random.randn(1, 384)
             mock_st.return_value = mock_st_instance
-            
+
             response = flask_client.post(
-                '/predict',
-                data=json.dumps({'resume_text': realistic_software_engineer_resume}),
-                content_type='application/json'
+                "/predict",
+                data=json.dumps({"resume_text": realistic_software_engineer_resume}),
+                content_type="application/json",
             )
-            
+
             assert response.status_code == 200
             data = json.loads(response.data)
-            assert data['predicted_role'] in VALID_CATEGORIES
+            assert data["predicted_role"] in VALID_CATEGORIES
 
     def test_match_endpoint_full_flow(
-        self, flask_client, realistic_software_engineer_resume,
-        realistic_job_descriptions, mock_models_for_integration
+        self,
+        flask_client,
+        realistic_software_engineer_resume,
+        realistic_job_descriptions,
+        mock_models_for_integration,
     ):
         """Test /match endpoint with real text processing."""
         mock_clf, mock_enc = mock_models_for_integration
-        
-        with patch('utils.screener._classifier', mock_clf), \
-             patch('utils.screener._label_encoder', mock_enc), \
-             patch('utils.screener._get_st_model') as mock_st:
-            
+
+        with (
+            patch("utils.screener._classifier", mock_clf),
+            patch("utils.screener._label_encoder", mock_enc),
+            patch("utils.screener._get_st_model") as mock_st,
+        ):
             mock_st_instance = MagicMock()
             # Ensure positive cosine similarity with all-ones base
             base = np.ones((2, 384))
@@ -584,65 +639,77 @@ class TestAPIIntegration:
             embeddings /= np.linalg.norm(embeddings, axis=1, keepdims=True)
             mock_st_instance.encode.return_value = embeddings
             mock_st.return_value = mock_st_instance
-            
+
             response = flask_client.post(
-                '/match',
-                data=json.dumps({
-                    'resume_text': realistic_software_engineer_resume,
-                    'job_description': realistic_job_descriptions['software_engineer']
-                }),
-                content_type='application/json'
+                "/match",
+                data=json.dumps(
+                    {
+                        "resume_text": realistic_software_engineer_resume,
+                        "job_description": realistic_job_descriptions[
+                            "software_engineer"
+                        ],
+                    }
+                ),
+                content_type="application/json",
             )
-            
+
             assert response.status_code == 200
             data = json.loads(response.data)
-            assert 'score' in data
-            assert 'matching_keywords' in data
-            assert 'missing_keywords' in data
+            assert "score" in data
+            assert "matching_keywords" in data
+            assert "missing_keywords" in data
 
     def test_batch_endpoint_multiple_resumes(
-        self, flask_client, sample_pdf_bytes,
-        realistic_job_descriptions, mock_models_for_integration
+        self,
+        flask_client,
+        sample_pdf_bytes,
+        realistic_job_descriptions,
+        mock_models_for_integration,
     ):
         """Test /batch endpoint with multiple files."""
         mock_clf, mock_enc = mock_models_for_integration
-        
-        with patch('utils.screener._classifier', mock_clf), \
-             patch('utils.screener._label_encoder', mock_enc), \
-             patch('utils.screener._get_st_model') as mock_st, \
-             patch('app.app.extract_text') as mock_extract:
-            
+
+        with (
+            patch("utils.screener._classifier", mock_clf),
+            patch("utils.screener._label_encoder", mock_enc),
+            patch("utils.screener._get_st_model") as mock_st,
+            patch("app.app.extract_text") as mock_extract,
+        ):
             mock_st_instance = MagicMock()
             mock_st_instance.encode.return_value = np.random.randn(1, 384)
             mock_st.return_value = mock_st_instance
             mock_extract.return_value = "Sample resume with Python and AWS skills"
-            
+
             response = flask_client.post(
-                '/batch',
+                "/batch",
                 data={
-                    'files': [
-                        (io.BytesIO(sample_pdf_bytes), 'resume1.pdf'),
-                        (io.BytesIO(sample_pdf_bytes), 'resume2.pdf'),
-                        (io.BytesIO(sample_pdf_bytes), 'resume3.pdf'),
+                    "files": [
+                        (io.BytesIO(sample_pdf_bytes), "resume1.pdf"),
+                        (io.BytesIO(sample_pdf_bytes), "resume2.pdf"),
+                        (io.BytesIO(sample_pdf_bytes), "resume3.pdf"),
                     ],
-                    'job_description': realistic_job_descriptions['software_engineer']
+                    "job_description": realistic_job_descriptions["software_engineer"],
                 },
-                content_type='multipart/form-data'
+                content_type="multipart/form-data",
             )
-            
+
             assert response.status_code == 200
             data = json.loads(response.data)
-            assert len(data['results']) == 3
-            assert len(data['sorted_by_score']) == 3
-            
+            assert len(data["results"]) == 3
+            assert len(data["sorted_by_score"]) == 3
+
             # All should have predictions
-            for result in data['results']:
-                assert result['predicted_role'] in VALID_CATEGORIES or result['status'] == 'Failed to parse'
+            for result in data["results"]:
+                assert (
+                    result["predicted_role"] in VALID_CATEGORIES
+                    or result["status"] == "Failed to parse"
+                )
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # DATA FLOW INTEGRITY TESTS
 # ═══════════════════════════════════════════════════════════════════════════════
+
 
 @pytest.mark.integration
 class TestDataFlowIntegrity:
@@ -652,13 +719,13 @@ class TestDataFlowIntegrity:
         """Test data flow from parser to preprocessor."""
         from utils.parser import extract_text
         from utils.preprocessor import clean_text
-        
+
         # Extract text from PDF
         extracted = extract_text(sample_pdf_bytes)
-        
+
         # Clean the extracted text (should not raise)
         cleaned = clean_text(extracted)
-        
+
         assert isinstance(cleaned, str)
         # Cleaned text might be empty for minimal PDFs, but should be string
 
@@ -667,55 +734,60 @@ class TestDataFlowIntegrity:
     ):
         """Test data flow from preprocessor to screener."""
         from utils.preprocessor import clean_text
-        
+
         mock_clf, mock_enc = mock_models_for_integration
-        
+
         # Clean the resume
         cleaned = clean_text(realistic_software_engineer_resume)
-        
-        with patch('utils.screener._classifier', mock_clf), \
-             patch('utils.screener._label_encoder', mock_enc), \
-             patch('utils.screener._get_st_model') as mock_st:
-            
+
+        with (
+            patch("utils.screener._classifier", mock_clf),
+            patch("utils.screener._label_encoder", mock_enc),
+            patch("utils.screener._get_st_model") as mock_st,
+        ):
             mock_st_instance = MagicMock()
             mock_st_instance.encode.return_value = np.random.randn(1, 384)
             mock_st.return_value = mock_st_instance
-            
+
             from utils.screener import predict_role
-            
+
             # Predict on cleaned text (screener does its own cleaning but should handle pre-cleaned)
             result = predict_role(cleaned)
-            
-            assert 'predicted_role' in result
-            assert result['predicted_role'] in VALID_CATEGORIES
+
+            assert "predicted_role" in result
+            assert result["predicted_role"] in VALID_CATEGORIES
 
     def test_response_json_serializable(
-        self, flask_client, realistic_software_engineer_resume, mock_models_for_integration
+        self,
+        flask_client,
+        realistic_software_engineer_resume,
+        mock_models_for_integration,
     ):
         """All API responses are JSON serializable."""
         mock_clf, mock_enc = mock_models_for_integration
-        
-        with patch('utils.screener._classifier', mock_clf), \
-             patch('utils.screener._label_encoder', mock_enc), \
-             patch('utils.screener._get_st_model') as mock_st:
-            
+
+        with (
+            patch("utils.screener._classifier", mock_clf),
+            patch("utils.screener._label_encoder", mock_enc),
+            patch("utils.screener._get_st_model") as mock_st,
+        ):
             mock_st_instance = MagicMock()
             mock_st_instance.encode.return_value = np.random.randn(2, 384)
             mock_st.return_value = mock_st_instance
-            
+
             # Test /predict
             response = flask_client.post(
-                '/predict',
-                data=json.dumps({'resume_text': realistic_software_engineer_resume}),
-                content_type='application/json'
+                "/predict",
+                data=json.dumps({"resume_text": realistic_software_engineer_resume}),
+                content_type="application/json",
             )
             # If response is valid JSON, this won't raise
             data = json.loads(response.data)
             # Re-serialize to verify all data is JSON-compatible
             json.dumps(data)
-            
+
             # Test /health
-            response = flask_client.get('/health')
+            response = flask_client.get("/health")
             data = json.loads(response.data)
             json.dumps(data)
 
@@ -723,6 +795,7 @@ class TestDataFlowIntegrity:
 # ═══════════════════════════════════════════════════════════════════════════════
 # EDGE CASE INTEGRATION TESTS
 # ═══════════════════════════════════════════════════════════════════════════════
+
 
 @pytest.mark.integration
 class TestEdgeCaseIntegration:
@@ -732,19 +805,21 @@ class TestEdgeCaseIntegration:
         """Handle very short resume text."""
         mock_clf, mock_enc = mock_models_for_integration
         short_resume = "Python developer. AWS. Kubernetes."
-        
-        with patch('utils.screener._classifier', mock_clf), \
-             patch('utils.screener._label_encoder', mock_enc), \
-             patch('utils.screener._get_st_model') as mock_st:
-            
+
+        with (
+            patch("utils.screener._classifier", mock_clf),
+            patch("utils.screener._label_encoder", mock_enc),
+            patch("utils.screener._get_st_model") as mock_st,
+        ):
             mock_st_instance = MagicMock()
             mock_st_instance.encode.return_value = np.random.randn(1, 384)
             mock_st.return_value = mock_st_instance
-            
+
             from utils.screener import predict_role
+
             result = predict_role(short_resume)
-            
-            assert 'predicted_role' in result
+
+            assert "predicted_role" in result
 
     def test_resume_with_special_formatting(self, mock_models_for_integration):
         """Handle resume with unusual formatting."""
@@ -765,19 +840,21 @@ class TestEdgeCaseIntegration:
         
         SKILLS: Python | JS | Go | Rust | C++
         """
-        
-        with patch('utils.screener._classifier', mock_clf), \
-             patch('utils.screener._label_encoder', mock_enc), \
-             patch('utils.screener._get_st_model') as mock_st:
-            
+
+        with (
+            patch("utils.screener._classifier", mock_clf),
+            patch("utils.screener._label_encoder", mock_enc),
+            patch("utils.screener._get_st_model") as mock_st,
+        ):
             mock_st_instance = MagicMock()
             mock_st_instance.encode.return_value = np.random.randn(1, 384)
             mock_st.return_value = mock_st_instance
-            
+
             from utils.screener import predict_role
+
             result = predict_role(formatted_resume)
-            
-            assert 'predicted_role' in result
+
+            assert "predicted_role" in result
 
     def test_multilingual_resume(self, mock_models_for_integration):
         """Handle resume with multiple languages."""
@@ -797,19 +874,21 @@ class TestEdgeCaseIntegration:
         • Built microservices using Python and Kubernetes
         • Led team of 5 engineers
         """
-        
-        with patch('utils.screener._classifier', mock_clf), \
-             patch('utils.screener._label_encoder', mock_enc), \
-             patch('utils.screener._get_st_model') as mock_st:
-            
+
+        with (
+            patch("utils.screener._classifier", mock_clf),
+            patch("utils.screener._label_encoder", mock_enc),
+            patch("utils.screener._get_st_model") as mock_st,
+        ):
             mock_st_instance = MagicMock()
             mock_st_instance.encode.return_value = np.random.randn(1, 384)
             mock_st.return_value = mock_st_instance
-            
+
             from utils.screener import predict_role
+
             result = predict_role(multilingual_resume)
-            
-            assert 'predicted_role' in result
+
+            assert "predicted_role" in result
 
     def test_job_description_with_requirements_list(
         self, realistic_software_engineer_resume, mock_models_for_integration
@@ -829,11 +908,12 @@ class TestEdgeCaseIntegration:
            * Strong communication
            * Team player
         """
-        
-        with patch('utils.screener._classifier', mock_clf), \
-             patch('utils.screener._label_encoder', mock_enc), \
-             patch('utils.screener._get_st_model') as mock_st:
-            
+
+        with (
+            patch("utils.screener._classifier", mock_clf),
+            patch("utils.screener._label_encoder", mock_enc),
+            patch("utils.screener._get_st_model") as mock_st,
+        ):
             mock_st_instance = MagicMock()
             # Ensure positive cosine similarity with all-ones base
             base = np.ones((2, 384))
@@ -842,17 +922,19 @@ class TestEdgeCaseIntegration:
             embeddings /= np.linalg.norm(embeddings, axis=1, keepdims=True)
             mock_st_instance.encode.return_value = embeddings
             mock_st.return_value = mock_st_instance
-            
+
             from utils.screener import match_score
+
             result = match_score(realistic_software_engineer_resume, complex_jd)
-            
-            assert 'score' in result
-            assert 'matching_keywords' in result
+
+            assert "score" in result
+            assert "matching_keywords" in result
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # PERFORMANCE INTEGRATION TESTS
 # ═══════════════════════════════════════════════════════════════════════════════
+
 
 @pytest.mark.integration
 @pytest.mark.slow
@@ -860,41 +942,47 @@ class TestPerformanceIntegration:
     """Performance-related integration tests."""
 
     def test_batch_processing_10_resumes(
-        self, flask_client, sample_pdf_bytes,
-        realistic_job_descriptions, mock_models_for_integration
+        self,
+        flask_client,
+        sample_pdf_bytes,
+        realistic_job_descriptions,
+        mock_models_for_integration,
     ):
         """Batch process 10 resumes in reasonable time."""
         import time
-        
+
         mock_clf, mock_enc = mock_models_for_integration
-        
-        with patch('utils.screener._classifier', mock_clf), \
-             patch('utils.screener._label_encoder', mock_enc), \
-             patch('utils.screener._get_st_model') as mock_st, \
-             patch('app.app.extract_text') as mock_extract:
-            
+
+        with (
+            patch("utils.screener._classifier", mock_clf),
+            patch("utils.screener._label_encoder", mock_enc),
+            patch("utils.screener._get_st_model") as mock_st,
+            patch("app.app.extract_text") as mock_extract,
+        ):
             mock_st_instance = MagicMock()
             mock_st_instance.encode.return_value = np.random.randn(1, 384)
             mock_st.return_value = mock_st_instance
             mock_extract.return_value = "Sample resume with Python and AWS skills"
-            
-            files = [(io.BytesIO(sample_pdf_bytes), f'resume{i}.pdf') for i in range(10)]
-            
+
+            files = [
+                (io.BytesIO(sample_pdf_bytes), f"resume{i}.pdf") for i in range(10)
+            ]
+
             start = time.time()
             response = flask_client.post(
-                '/batch',
+                "/batch",
                 data={
-                    'files': files,
-                    'job_description': realistic_job_descriptions['software_engineer']
+                    "files": files,
+                    "job_description": realistic_job_descriptions["software_engineer"],
                 },
-                content_type='multipart/form-data'
+                content_type="multipart/form-data",
             )
             elapsed = time.time() - start
-            
+
             assert response.status_code == 200
             data = json.loads(response.data)
-            assert len(data['results']) == 10
-            
+            assert len(data["results"]) == 10
+
             # Should complete in under 30 seconds (generous for mocked models)
             assert elapsed < 30, f"Batch processing took {elapsed:.2f}s, expected < 30s"
 
@@ -904,39 +992,43 @@ class TestPerformanceIntegration:
         """API handles concurrent requests correctly."""
         import threading
         import queue
-        
+
         mock_clf, mock_enc = mock_models_for_integration
         results = queue.Queue()
-        
-        def make_request():
-            with flask_app.test_client() as client:
-                with patch('utils.screener._classifier', mock_clf), \
-                     patch('utils.screener._label_encoder', mock_enc), \
-                     patch('utils.screener._get_st_model') as mock_st:
-                    
-                    mock_st_instance = MagicMock()
-                    mock_st_instance.encode.return_value = np.random.randn(1, 384)
-                    mock_st.return_value = mock_st_instance
-                    
+
+        # Apply patches OUTSIDE the threads to avoid race conditions
+        with (
+            patch("utils.screener._classifier", mock_clf),
+            patch("utils.screener._label_encoder", mock_enc),
+            patch("utils.screener._get_st_model") as mock_st,
+        ):
+            mock_st_instance = MagicMock()
+            mock_st_instance.encode.return_value = np.random.randn(1, 384)
+            mock_st.return_value = mock_st_instance
+
+            def make_request():
+                with flask_app.test_client() as client:
                     response = client.post(
-                        '/predict',
-                        data=json.dumps({'resume_text': realistic_software_engineer_resume}),
-                        content_type='application/json'
+                        "/predict",
+                        data=json.dumps(
+                            {"resume_text": realistic_software_engineer_resume}
+                        ),
+                        content_type="application/json",
                     )
                     results.put(response.status_code)
-        
-        # Spawn 5 concurrent requests
-        threads = [threading.Thread(target=make_request) for _ in range(5)]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join()
-        
+
+            # Spawn 5 concurrent requests
+            threads = [threading.Thread(target=make_request) for _ in range(5)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+
         # All requests should succeed
         statuses = []
         while not results.empty():
             statuses.append(results.get())
-        
+
         assert len(statuses) == 5
         assert all(s == 200 for s in statuses)
 
@@ -944,6 +1036,7 @@ class TestPerformanceIntegration:
 # ═══════════════════════════════════════════════════════════════════════════════
 # REAL MODEL TESTS (Optional - run with actual models)
 # ═══════════════════════════════════════════════════════════════════════════════
+
 
 @pytest.mark.integration
 @pytest.mark.slow
@@ -958,6 +1051,7 @@ class TestWithRealModels:
     def check_models_available(self):
         """Skip if models are not available."""
         from pathlib import Path
+
         model_path = Path(__file__).parent.parent / "models" / "classifier.pkl"
         if not model_path.exists():
             pytest.skip("Model files not available")
@@ -969,51 +1063,54 @@ class TestWithRealModels:
         # Reset any mocked state
         import importlib
         import utils.screener as screener_module
+
         importlib.reload(screener_module)
-        
+
         from utils.screener import predict_role, models_loaded
-        
+
         if not models_loaded():
             pytest.skip("Models not loaded")
-        
+
         result = predict_role(realistic_software_engineer_resume)
-        
+
         # Software engineer should be classified as IT-related
-        tech_categories = ['INFORMATION-TECHNOLOGY', 'ENGINEERING', 'CONSULTANT']
-        assert result['predicted_role'] in VALID_CATEGORIES
+        tech_categories = ["INFORMATION-TECHNOLOGY", "ENGINEERING", "CONSULTANT"]
+        assert result["predicted_role"] in VALID_CATEGORIES
         # Log the result for debugging
         print(f"Predicted: {result['predicted_role']} ({result['confidence']})")
 
     def test_real_match_score_range(
-        self, check_models_available,
+        self,
+        check_models_available,
         realistic_software_engineer_resume,
-        realistic_job_descriptions
+        realistic_job_descriptions,
     ):
         """Real model returns sensible match scores."""
         import importlib
         import utils.screener as screener_module
+
         importlib.reload(screener_module)
-        
+
         from utils.screener import match_score, models_loaded
-        
+
         if not models_loaded():
             pytest.skip("Models not loaded")
-        
+
         # Software resume vs software JD should have reasonable score
         result = match_score(
             realistic_software_engineer_resume,
-            realistic_job_descriptions['software_engineer']
+            realistic_job_descriptions["software_engineer"],
         )
-        
-        score = float(result['score'].replace('%', ''))
-        
+
+        score = float(result["score"].replace("%", ""))
+
         # Score should be between 0 and 100
         assert 0 <= score <= 100
-        
+
         # A matching resume/JD pair should have decent similarity
         # (actual threshold depends on model, but > 30% is reasonable)
         assert score > 30, f"Expected matching pair to have score > 30%, got {score}%"
-        
+
         print(f"Match score: {score}%")
         print(f"Matching keywords: {result['matching_keywords'][:10]}")
         print(f"Missing keywords: {result['missing_keywords'][:10]}")

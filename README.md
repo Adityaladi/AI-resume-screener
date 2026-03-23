@@ -39,6 +39,11 @@ An end-to-end, production-ready AI-powered resume screening tool that classifies
 - 🌐 **REST API** — Flask API with health checks and monitoring endpoints
 - 💻 **Streamlit UI** — Clean web interface with three tabs
 
+### MLOps Features
+- 📊 **MLflow Integration** — Experiment tracking and model versioning
+- 📉 **Drift Monitoring** — PSI-based drift detection with alerts
+- 🔧 **CLI Tools** — Command-line drift checker for CI/CD integration
+
 ---
 
 ## Tech Stack
