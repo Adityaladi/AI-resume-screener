@@ -60,6 +60,9 @@ coverage.xml
 models/cache/
 .pytest_cache/
 
+# Git worktrees
+.worktrees/
+
 # Windows artifacts
 nul
 
