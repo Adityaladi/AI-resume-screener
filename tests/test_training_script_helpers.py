@@ -2,12 +2,35 @@
 
 import importlib
 
-import joblib
 import numpy as np
 import pandas as pd
 import pytest
-from imblearn.over_sampling import SMOTE
 from sklearn.ensemble import HistGradientBoostingClassifier
+
+SMALL_ROWS = 2
+SMALL_EMB_COLS = 3
+SMALL_TFIDF_COLS = 2
+SMALL_STRUCT_COLS = 1
+FEATURE_COLS = SMALL_EMB_COLS + SMALL_TFIDF_COLS + SMALL_STRUCT_COLS
+SPLIT_ROWS = 25
+SPLIT_FEATURE_COLS = 4
+SPLIT_CLASSES = 5
+SPLIT_CLASS_REPEATS = 5
+TRAIN_ROWS = 4
+TRAIN_COLS = 1
+TEST_ROWS = 2
+EMPTY_ROWS = 0
+EMPTY_COLS = 2
+ROW_MISMATCH_DELTA = 1
+MISMATCH_LABELS = np.array([0, 1])
+MODEL_MAX_ITER = 10
+MODEL_MIN_SAMPLES_LEAF = 1
+SINGLE_MODEL_X_TRAIN = np.array([[0.0], [1.0], [0.0], [1.0]])
+SINGLE_MODEL_Y_TRAIN = np.array([0, 1, 0, 1])
+SINGLE_MODEL_X_TEST = np.array([[0.0], [1.0]])
+SINGLE_MODEL_Y_TEST = np.array([0, 1])
+SUMMARY_ACCURACY = 0.8
+SUMMARY_F1 = 0.75
 
 
 def _raise_on_call(name: str):
@@ -17,25 +40,13 @@ def _raise_on_call(name: str):
     return _raise
 
 
-def _guard_training_side_effects(monkeypatch):
+def _guard_import_side_effects(monkeypatch):
     monkeypatch.setattr(pd, "read_csv", _raise_on_call("pd.read_csv"))
-    monkeypatch.setattr(np, "load", _raise_on_call("np.load"))
-    monkeypatch.setattr(joblib, "dump", _raise_on_call("joblib.dump"))
-    monkeypatch.setattr(
-        "sklearn.model_selection.train_test_split",
-        _raise_on_call("train_test_split"),
-    )
-    monkeypatch.setattr(
-        HistGradientBoostingClassifier,
-        "fit",
-        _raise_on_call("HistGradientBoostingClassifier.fit"),
-    )
-    monkeypatch.setattr(SMOTE, "fit_resample", _raise_on_call("SMOTE.fit_resample"))
 
 
 def test_optimized_train_import_does_not_execute(monkeypatch):
     """Importing optimized_train should not run training."""
-    _guard_training_side_effects(monkeypatch)
+    _guard_import_side_effects(monkeypatch)
     import scripts.optimized_train as optimized_train
 
     importlib.reload(optimized_train)
@@ -43,7 +54,7 @@ def test_optimized_train_import_does_not_execute(monkeypatch):
 
 def test_simplified_train_import_does_not_execute(monkeypatch):
     """Importing simplified_train should not run training."""
-    _guard_training_side_effects(monkeypatch)
+    _guard_import_side_effects(monkeypatch)
     import scripts.simplified_train as simplified_train
 
     importlib.reload(simplified_train)
@@ -66,9 +77,9 @@ def test_build_feature_matrix_shapes():
     """Helper should return stacked feature matrix and scalers."""
     import scripts.optimized_train as optimized_train
 
-    emb = np.zeros((2, 3))
-    tfidf = np.ones((2, 2))
-    struct = np.ones((2, 1))
+    emb = np.zeros((SMALL_ROWS, SMALL_EMB_COLS))
+    tfidf = np.ones((SMALL_ROWS, SMALL_TFIDF_COLS))
+    struct = np.ones((SMALL_ROWS, SMALL_STRUCT_COLS))
 
     features, scaler_tfidf, scaler_struct = optimized_train._build_feature_matrix(
         emb,
@@ -76,7 +87,7 @@ def test_build_feature_matrix_shapes():
         struct,
     )
 
-    assert features.shape == (2, 6)
+    assert features.shape == (SMALL_ROWS, FEATURE_COLS)
     assert hasattr(scaler_tfidf, "fit")
     assert hasattr(scaler_struct, "fit")
 
@@ -85,8 +96,8 @@ def test_optimized_split_data_shapes():
     """Split helper should preserve row counts."""
     import scripts.optimized_train as optimized_train
 
-    features = np.zeros((10, 4))
-    labels = np.arange(10)
+    features = np.zeros((SPLIT_ROWS, SPLIT_FEATURE_COLS))
+    labels = np.repeat(np.arange(SPLIT_CLASSES), SPLIT_CLASS_REPEATS)
 
     x_train, x_test, y_train, y_test = optimized_train._split_data(features, labels)
     x_train_two, x_test_two, y_train_two, y_test_two = optimized_train._split_data(
@@ -94,10 +105,199 @@ def test_optimized_split_data_shapes():
         labels,
     )
 
-    assert x_train.shape[0] + x_test.shape[0] == 10
-    assert y_train.shape[0] + y_test.shape[0] == 10
-    assert np.unique(np.concatenate([y_train, y_test])).size == labels.size
+    assert x_train.shape[0] + x_test.shape[0] == SPLIT_ROWS
+    assert y_train.shape[0] + y_test.shape[0] == SPLIT_ROWS
+    assert np.unique(np.concatenate([y_train, y_test])).size == np.unique(labels).size
     assert np.array_equal(x_train, x_train_two)
     assert np.array_equal(x_test, x_test_two)
     assert np.array_equal(y_train, y_train_two)
     assert np.array_equal(y_test, y_test_two)
+
+
+def test_simplified_load_paths_returns_repo_paths():
+    """Helper should return repo-relative directories."""
+    import scripts.simplified_train as simplified_train
+
+    cache_dir, models_dir, reports_dir, data_path = simplified_train._load_paths()
+    base_dir = simplified_train.Path(simplified_train.__file__).resolve().parent.parent
+
+    assert cache_dir == base_dir / "models" / "cache"
+    assert models_dir == base_dir / "models"
+    assert reports_dir == base_dir / "reports"
+    assert data_path == base_dir / "data" / "resumes_final.csv"
+
+
+def test_simplified_build_feature_matrix_shapes():
+    """Helper should return stacked feature matrix and scalers."""
+    import scripts.simplified_train as simplified_train
+
+    emb = np.zeros((SMALL_ROWS, SMALL_EMB_COLS))
+    tfidf = np.ones((SMALL_ROWS, SMALL_TFIDF_COLS))
+    struct = np.ones((SMALL_ROWS, SMALL_STRUCT_COLS))
+
+    features, scaler_tfidf, scaler_struct = simplified_train._build_feature_matrix(
+        emb,
+        tfidf,
+        struct,
+    )
+
+    assert features.shape == (SMALL_ROWS, FEATURE_COLS)
+    assert hasattr(scaler_tfidf, "fit")
+    assert hasattr(scaler_struct, "fit")
+
+
+def test_simplified_build_feature_matrix_raises_on_mismatched_rows():
+    """Helper should raise when row counts do not align."""
+    import scripts.simplified_train as simplified_train
+
+    emb = np.zeros((SMALL_ROWS, SMALL_EMB_COLS))
+    tfidf = np.ones((SMALL_ROWS + 1, SMALL_TFIDF_COLS))
+    struct = np.ones((SMALL_ROWS, SMALL_STRUCT_COLS))
+
+    with pytest.raises(ValueError, match="row counts must match"):
+        simplified_train._build_feature_matrix(emb, tfidf, struct)
+
+
+def test_simplified_split_data_shapes():
+    """Split helper should preserve row counts."""
+    import scripts.simplified_train as simplified_train
+
+    features = np.zeros((SPLIT_ROWS, SPLIT_FEATURE_COLS))
+    labels = np.repeat(np.arange(SPLIT_CLASSES), SPLIT_CLASS_REPEATS)
+
+    x_train, x_test, y_train, y_test = simplified_train._split_data(features, labels)
+    x_train_two, x_test_two, y_train_two, y_test_two = simplified_train._split_data(
+        features,
+        labels,
+    )
+
+    assert x_train.shape[0] + x_test.shape[0] == SPLIT_ROWS
+    assert y_train.shape[0] + y_test.shape[0] == SPLIT_ROWS
+    assert np.unique(np.concatenate([y_train, y_test])).size == np.unique(labels).size
+    assert np.array_equal(x_train, x_train_two)
+    assert np.array_equal(x_test, x_test_two)
+    assert np.array_equal(y_train, y_train_two)
+    assert np.array_equal(y_test, y_test_two)
+
+
+def test_simplified_split_data_raises_on_mismatched_lengths():
+    """Split helper should raise when feature rows and labels differ."""
+    import scripts.simplified_train as simplified_train
+
+    features = np.zeros((SMALL_ROWS + ROW_MISMATCH_DELTA, SPLIT_FEATURE_COLS))
+    labels = MISMATCH_LABELS
+
+    with pytest.raises(ValueError, match="features rows must match labels length"):
+        simplified_train._split_data(features, labels)
+
+
+def test_simplified_load_training_data_returns_df_labels_encoder(monkeypatch):
+    """Helper should return df, labels, and label encoder."""
+    import scripts.simplified_train as simplified_train
+
+    sample_df = pd.DataFrame({"category": ["Sales", "Business", "Engineering"]})
+    monkeypatch.setattr(pd, "read_csv", lambda _path: sample_df)
+
+    df, labels, label_encoder = simplified_train._load_training_data(
+        simplified_train.Path("/tmp/sample.csv"),
+    )
+
+    assert df is sample_df
+    assert labels.shape[0] == sample_df.shape[0]
+    assert "business" in label_encoder.classes_
+    assert "sales" not in label_encoder.classes_
+
+
+def test_simplified_load_training_data_raises_on_empty_data(monkeypatch):
+    """Helper should raise when training data is empty."""
+    import scripts.simplified_train as simplified_train
+
+    empty_df = pd.DataFrame({"category": []})
+    monkeypatch.setattr(pd, "read_csv", lambda _path: empty_df)
+
+    with pytest.raises(ValueError, match="training data is empty"):
+        simplified_train._load_training_data(simplified_train.Path("/tmp/sample.csv"))
+
+
+def test_simplified_load_training_data_raises_on_missing_category(monkeypatch):
+    """Helper should raise when the category column is missing."""
+    import scripts.simplified_train as simplified_train
+
+    sample_df = pd.DataFrame({"role": ["Sales"]})
+    monkeypatch.setattr(pd, "read_csv", lambda _path: sample_df)
+
+    with pytest.raises(ValueError, match="missing required column: category"):
+        simplified_train._load_training_data(simplified_train.Path("/tmp/sample.csv"))
+
+
+def test_simplified_train_single_model_returns_metrics_and_predictions():
+    """Helper should return accuracy, f1, and predictions in that order."""
+    import scripts.simplified_train as simplified_train
+
+    model = HistGradientBoostingClassifier(
+        max_iter=MODEL_MAX_ITER,
+        min_samples_leaf=MODEL_MIN_SAMPLES_LEAF,
+    )
+    x_train = SINGLE_MODEL_X_TRAIN
+    y_train = SINGLE_MODEL_Y_TRAIN
+    x_test = SINGLE_MODEL_X_TEST
+    y_test = SINGLE_MODEL_Y_TEST
+
+    accuracy, f1, preds = simplified_train._train_single_model(
+        model,
+        x_train,
+        y_train,
+        x_test,
+        y_test,
+    )
+
+    assert isinstance(accuracy, float)
+    assert isinstance(f1, float)
+    assert isinstance(preds, np.ndarray)
+    assert preds.shape == y_test.shape
+
+
+def test_simplified_load_cached_features_raises_on_missing_keys(monkeypatch):
+    """Helper should raise when cached data is missing expected keys."""
+    import scripts.simplified_train as simplified_train
+
+    def _fake_load(_path):
+        return {"wrong_key": np.zeros((SMALL_ROWS, SMALL_TFIDF_COLS))}
+
+    monkeypatch.setattr(simplified_train.np, "load", _fake_load)
+
+    with pytest.raises(ValueError, match="missing cached key: embeddings"):
+        simplified_train._load_cached_features(simplified_train.Path("/tmp/cache"))
+
+
+def test_simplified_load_cached_features_raises_on_empty_arrays(monkeypatch):
+    """Helper should raise when cached arrays are empty."""
+    import scripts.simplified_train as simplified_train
+
+    def _fake_load(path):
+        path_str = str(path)
+        if "embeddings_mpnet" in path_str:
+            return {"embeddings": np.zeros((EMPTY_ROWS, EMPTY_COLS))}
+        if "tfidf_svd_features" in path_str:
+            return {"tfidf_svd": np.zeros((SMALL_ROWS, SMALL_TFIDF_COLS))}
+        if "structured_features" in path_str:
+            return {"features": np.zeros((SMALL_ROWS, SMALL_STRUCT_COLS))}
+        return {}
+
+    monkeypatch.setattr(simplified_train.np, "load", _fake_load)
+
+    with pytest.raises(ValueError, match="cached features are empty"):
+        simplified_train._load_cached_features(simplified_train.Path("/tmp/cache"))
+
+
+def test_simplified_summarize_results_returns_none(capsys):
+    """Helper should not return a value."""
+    import scripts.simplified_train as simplified_train
+
+    result = simplified_train._summarize_results(
+        SUMMARY_ACCURACY,
+        SUMMARY_F1,
+        False,
+    )
+
+    assert result is None

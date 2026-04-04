@@ -113,6 +113,16 @@ def predict_role(resume_text: str) -> dict:
         normalize_embeddings=True,
     )
 
+    # Layer 2: Validate feature dimension matches classifier expectation
+    expected_features = _classifier.n_features_in_
+    actual_features = embedding.shape[1]
+    if actual_features != expected_features:
+        raise ValueError(
+            f"Feature dimension mismatch: embedding has {actual_features} features, "
+            f"but classifier expects {expected_features} features. "
+            f"Verify classifier was trained with embedding model '{_ST_MODEL_NAME}'."
+        )
+
     # Predict
     if hasattr(_classifier, "predict_proba"):
         probabilities = _classifier.predict_proba(embedding)[0]

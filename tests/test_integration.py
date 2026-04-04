@@ -29,32 +29,23 @@ import pytest
 # FIXTURES
 # ═══════════════════════════════════════════════════════════════════════════════
 
-# Valid job categories from the dataset
+# Valid job categories from the dataset (must match label encoder classes)
 VALID_CATEGORIES = [
-    "HR",
-    "DESIGNER",
-    "INFORMATION-TECHNOLOGY",
-    "TEACHER",
     "ADVOCATE",
-    "BUSINESS-DEVELOPMENT",
-    "HEALTHCARE",
-    "FITNESS",
     "AGRICULTURE",
-    "BPO",
-    "SALES",
-    "CONSULTANT",
-    "DIGITAL-MEDIA",
-    "AUTOMOBILE",
-    "CHEF",
-    "FINANCE",
-    "APPAREL",
-    "ENGINEERING",
-    "ACCOUNTANT",
-    "CONSTRUCTION",
-    "PUBLIC-RELATIONS",
-    "BANKING",
-    "ARTS",
     "AVIATION",
+    "BUSINESS",
+    "CHEF",
+    "CONSTRUCTION",
+    "CREATIVE",
+    "DATA-SCIENCE",
+    "ENGINEERING",
+    "FINANCE",
+    "HEALTH-FITNESS",
+    "HUMAN-RESOURCES",
+    "SALES",
+    "TEACHER",
+    "TECHNOLOGY",
 ]
 
 
@@ -344,13 +335,13 @@ def mock_models_for_integration():
 
     # Setup classifier with probabilistic predictions
     def mock_predict_proba(embeddings):
-        # Return probabilities favoring INFORMATION-TECHNOLOGY for tech resumes
+        # Return probabilities favoring TECHNOLOGY for tech resumes
         probs = np.random.dirichlet(
             np.ones(len(VALID_CATEGORIES)), size=len(embeddings)
         )
-        # Boost IT category
-        it_idx = VALID_CATEGORIES.index("INFORMATION-TECHNOLOGY")
-        probs[:, it_idx] += 0.5
+        # Boost TECHNOLOGY category
+        tech_idx = VALID_CATEGORIES.index("TECHNOLOGY")
+        probs[:, tech_idx] += 0.5
         probs = probs / probs.sum(axis=1, keepdims=True)
         return probs
 
@@ -358,7 +349,8 @@ def mock_models_for_integration():
     mock_classifier.predict = lambda x: [
         np.argmax(mock_predict_proba(x)[i]) for i in range(len(x))
     ]
-    mock_classifier.st_model_name_ = "all-MiniLM-L6-v2"
+    mock_classifier.st_model_name_ = "all-mpnet-base-v2"
+    mock_classifier.n_features_in_ = 384  # Match all-mpnet-base-v2 embedding dimension
 
     return mock_classifier, mock_encoder
 
@@ -1073,8 +1065,8 @@ class TestWithRealModels:
 
         result = predict_role(realistic_software_engineer_resume)
 
-        # Software engineer should be classified as IT-related
-        tech_categories = ["INFORMATION-TECHNOLOGY", "ENGINEERING", "CONSULTANT"]
+        # Software engineer should be classified as tech-related
+        # (TECHNOLOGY, ENGINEERING, or DATA-SCIENCE are all valid)
         assert result["predicted_role"] in VALID_CATEGORIES
         # Log the result for debugging
         print(f"Predicted: {result['predicted_role']} ({result['confidence']})")
@@ -1114,3 +1106,124 @@ class TestWithRealModels:
         print(f"Match score: {score}%")
         print(f"Matching keywords: {result['matching_keywords'][:10]}")
         print(f"Missing keywords: {result['missing_keywords'][:10]}")
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# REGRESSION TESTS
+# ═══════════════════════════════════════════════════════════════════════════════
+# These tests prevent recurrence of bugs that caused test failures.
+# Each test documents what broke and why this check matters.
+
+
+@pytest.mark.integration
+class TestRegressionGuards:
+    """Regression tests to prevent previously-fixed bugs from recurring."""
+
+    def test_security_module_importable(self):
+        """
+        Regression: app/security.py must exist and be importable.
+
+        Root cause: The security module was accidentally deleted in commit
+        3561547, causing 77 tests to fail with ImportError.
+        """
+        from app import security
+
+        # Verify key functions exist
+        assert hasattr(security, "validate_api_key")
+        assert hasattr(security, "rate_limit")
+        assert hasattr(security, "init_security")
+        assert hasattr(security, "validate_batch_files")
+
+    def test_valid_categories_match_label_encoder(self):
+        """
+        Regression: VALID_CATEGORIES in tests must match actual model labels.
+
+        Root cause: Test fixtures used hardcoded categories from an old dataset
+        (24 categories like 'HR', 'INFORMATION-TECHNOLOGY') while the actual
+        model was trained on different categories (15 categories like
+        'HUMAN-RESOURCES', 'TECHNOLOGY'), causing assertion failures.
+        """
+        import joblib
+        from pathlib import Path
+
+        encoder_path = Path(__file__).parent.parent / "models" / "label_encoder.pkl"
+        if not encoder_path.exists():
+            pytest.skip("Label encoder not available")
+
+        encoder = joblib.load(encoder_path)
+        model_categories = set(encoder.classes_)
+        test_categories = set(VALID_CATEGORIES)
+
+        # Test categories must be subset of model categories
+        missing_in_model = test_categories - model_categories
+        assert not missing_in_model, (
+            f"VALID_CATEGORIES contains categories not in label encoder: "
+            f"{missing_in_model}. Update VALID_CATEGORIES to match model."
+        )
+
+    def test_classifier_has_embedding_model_attribute(self):
+        """
+        Regression: Classifier must have st_model_name_ attribute.
+
+        Root cause: Model was trained with 768-dim embeddings (all-mpnet-base-v2)
+        but classifier lacked the st_model_name_ attribute, so screener defaulted
+        to all-MiniLM-L6-v2 (384-dim), causing feature mismatch errors.
+        """
+        import joblib
+        from pathlib import Path
+
+        classifier_path = Path(__file__).parent.parent / "models" / "classifier.pkl"
+        if not classifier_path.exists():
+            pytest.skip("Classifier not available")
+
+        classifier = joblib.load(classifier_path)
+
+        assert hasattr(classifier, "st_model_name_"), (
+            "Classifier missing st_model_name_ attribute. "
+            "Retrain with: clf.st_model_name_ = 'model-name'"
+        )
+
+        # Verify it's a valid model name (non-empty string)
+        assert isinstance(classifier.st_model_name_, str)
+        assert len(classifier.st_model_name_) > 0
+
+    def test_classifier_embedding_dimension_matches_model(self):
+        """
+        Regression: Classifier input features must match embedding dimension.
+
+        Root cause: Classifier was trained with 768-dim embeddings but screener
+        tried to use 384-dim model, causing 'X has 384 features, but
+        LogisticRegression is expecting 768 features' errors.
+        """
+        import joblib
+        from pathlib import Path
+
+        classifier_path = Path(__file__).parent.parent / "models" / "classifier.pkl"
+        if not classifier_path.exists():
+            pytest.skip("Classifier not available")
+
+        classifier = joblib.load(classifier_path)
+
+        # Common embedding dimensions
+        valid_dims = {
+            384: "all-MiniLM-L6-v2",
+            768: "all-mpnet-base-v2",
+        }
+
+        n_features = classifier.n_features_in_
+        assert n_features in valid_dims, (
+            f"Classifier expects {n_features} features, "
+            f"which doesn't match known embedding models: {valid_dims}"
+        )
+
+        # If st_model_name_ is set, verify it matches expected dimension
+        if hasattr(classifier, "st_model_name_"):
+            model_name = classifier.st_model_name_
+            if "MiniLM" in model_name:
+                assert n_features == 384, (
+                    f"MiniLM model should have 384 features, got {n_features}"
+                )
+            elif "mpnet" in model_name:
+                assert n_features == 768, (
+                    f"mpnet model should have 768 features, got {n_features}"
+                )

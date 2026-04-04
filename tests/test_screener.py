@@ -41,6 +41,7 @@ class TestPredictRole:
         mock_clf = MagicMock()
         mock_clf.predict_proba.return_value = np.array([[0.1, 0.7, 0.2]])
         mock_clf.predict.return_value = np.array([1])
+        mock_clf.n_features_in_ = 384  # Match embedding dimension
 
         mock_enc = MagicMock()
         mock_enc.inverse_transform.return_value = ["SOFTWARE-ENGINEER"]
@@ -93,6 +94,7 @@ class TestPredictRole:
         mock_clf = MagicMock()
         mock_clf.predict_proba.return_value = np.array([[0.4, 0.35, 0.25]])  # <60%
         mock_clf.predict.return_value = np.array([0])
+        mock_clf.n_features_in_ = 384  # Match embedding dimension
 
         mock_enc = MagicMock()
         mock_enc.inverse_transform.return_value = ["GENERAL"]
@@ -480,3 +482,40 @@ class TestDefenseInDepthLayer1:
 
                 with pytest.raises(RuntimeError, match="st_model_name_"):
                     screener._load_models()
+
+
+class TestDefenseInDepthLayer2:
+    """
+    Layer 2: Business logic validation in predict_role().
+
+    Defense-in-depth: Validates embedding dimensions match classifier expectations.
+    """
+
+    @patch("utils.screener._get_st_model")
+    @patch("utils.screener.models_loaded")
+    def test_predict_role_raises_on_feature_dimension_mismatch(
+        self, mock_models_loaded, mock_get_st, sample_resume_text
+    ):
+        """predict_role should fail with clear error if embedding dims don't match classifier."""
+        from utils.screener import predict_role
+        from unittest.mock import MagicMock
+        import utils.screener as screener
+
+        mock_models_loaded.return_value = True
+
+        # Mock ST model returning 384-dim embeddings
+        mock_st = MagicMock()
+        mock_st.encode.return_value = np.array([[0.1] * 384])
+        mock_get_st.return_value = mock_st
+
+        # Mock classifier expecting 768-dim features
+        mock_clf = MagicMock()
+        mock_clf.n_features_in_ = 768  # Expecting 768
+        mock_clf.st_model_name_ = "all-mpnet-base-v2"
+
+        mock_enc = MagicMock()
+
+        with patch.object(screener, "_classifier", mock_clf):
+            with patch.object(screener, "_label_encoder", mock_enc):
+                with pytest.raises(ValueError, match="dimension mismatch"):
+                    predict_role(sample_resume_text)

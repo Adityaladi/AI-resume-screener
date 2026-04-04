@@ -32,6 +32,11 @@ sys.path.insert(0, str(PROJECT_ROOT))
 USE_API = os.environ.get("USE_API", "false").lower() == "true"
 API_BASE_URL = os.environ.get("API_BASE_URL", "http://localhost:5000")
 
+PREDICT_TEXTAREA_HEIGHT = 15 * 10
+MATCH_TEXTAREA_HEIGHT = 13 * 10
+JOB_DESCRIPTION_HEIGHT = 22 * 10
+BATCH_JOB_DESCRIPTION_HEIGHT = 2 * 10**2
+
 # ─── Page config ──────────────────────────────────────────────────────────────
 st.set_page_config(
     page_title="AI Resume Screener",
@@ -363,7 +368,7 @@ with tab1:
 
     resume_text_1 = st.text_area(
         "Paste resume text instead",
-        height=150,
+        height=PREDICT_TEXTAREA_HEIGHT,
         placeholder="Paste your resume text here if you don't have a PDF...",
         key="text_predict",
     )
@@ -439,7 +444,7 @@ with tab2:
     )
     resume_text_2 = st.text_area(
         "Or paste resume text",
-        height=130,
+        height=MATCH_TEXTAREA_HEIGHT,
         placeholder="Paste your resume text here...",
         key="text_match",
     )
@@ -450,7 +455,7 @@ with tab2:
     st.subheader("Step 2 — Paste the job description")
     job_desc = st.text_area(
         "Job Description",
-        height=220,
+        height=JOB_DESCRIPTION_HEIGHT,
         placeholder="Paste the full job description here...",
         key="jd_text",
     )
@@ -540,7 +545,7 @@ with tab3:
     st.subheader("Step 2 — Paste the job description")
     batch_job_desc = st.text_area(
         "Job Description",
-        height=200,
+        height=BATCH_JOB_DESCRIPTION_HEIGHT,
         placeholder="Paste the full job description here...",
         key="batch_jd_text",
     )
