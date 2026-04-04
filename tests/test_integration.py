@@ -1117,7 +1117,19 @@ class TestWithRealModels:
 
 @pytest.mark.integration
 class TestRegressionGuards:
-    """Regression tests to prevent previously-fixed bugs from recurring."""
+    """
+    Regression tests to prevent previously-fixed bugs from recurring.
+
+    These tests verify specific invariants that broke in the past. They use real
+    model artifacts to ensure the production environment stays consistent with
+    assumptions made during training.
+
+    For defense-in-depth validation tests (entry point, business logic, and
+    environment isolation), see:
+    - TestDefenseInDepthLayer1 in tests/test_screener.py (validates st_model_name_)
+    - TestDefenseInDepthLayer2 in tests/test_screener.py (validates feature dimensions)
+    - TestDefenseInDepthLayer3 in tests/test_screener.py (environment guard with reset_models)
+    """
 
     def test_security_module_importable(self):
         """
