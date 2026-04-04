@@ -24,8 +24,8 @@ from utils.preprocessor import clean_text
 log = logging.getLogger(__name__)
 
 # ─── Sentence Transformer (shared for both predict and match) ─────────────────
-_st_model      = None
-_ST_MODEL_NAME = "all-MiniLM-L6-v2"   # default — overridden by classifier metadata
+_st_model = None
+_ST_MODEL_NAME = "all-MiniLM-L6-v2"  # default — overridden by classifier metadata
 
 
 def _get_st_model(model_name: str = None) -> SentenceTransformer:
@@ -34,19 +34,19 @@ def _get_st_model(model_name: str = None) -> SentenceTransformer:
     name = model_name or _ST_MODEL_NAME
     if _st_model is None:
         log.info(f"Loading SentenceTransformer: {name}")
-        _st_model      = SentenceTransformer(name)
+        _st_model = SentenceTransformer(name)
         _ST_MODEL_NAME = name
     return _st_model
 
 
 # ─── Model paths ──────────────────────────────────────────────────────────────
-_BASE_DIR        = Path(__file__).resolve().parent.parent
-_MODELS_DIR      = _BASE_DIR / "models"
+_BASE_DIR = Path(__file__).resolve().parent.parent
+_MODELS_DIR = _BASE_DIR / "models"
 _CLASSIFIER_PATH = _MODELS_DIR / "classifier.pkl"
-_ENCODER_PATH    = _MODELS_DIR / "label_encoder.pkl"
+_ENCODER_PATH = _MODELS_DIR / "label_encoder.pkl"
 
 # ─── Model cache ──────────────────────────────────────────────────────────────
-_classifier    = None
+_classifier = None
 _label_encoder = None
 
 
@@ -60,13 +60,18 @@ def _load_models() -> None:
             "Please run notebooks/model_training.py first."
         )
 
-    _classifier    = joblib.load(_CLASSIFIER_PATH)
+    _classifier = joblib.load(_CLASSIFIER_PATH)
     _label_encoder = joblib.load(_ENCODER_PATH)
 
-    # Read ST model name from classifier metadata if available
-    if hasattr(_classifier, "st_model_name_"):
-        _ST_MODEL_NAME = _classifier.st_model_name_
+    # Layer 1: Validate classifier has required metadata
+    if not hasattr(_classifier, "st_model_name_"):
+        raise RuntimeError(
+            "Classifier missing 'st_model_name_' attribute. "
+            "This attribute is required to ensure embedding dimension compatibility. "
+            "Retrain the model with: clf.st_model_name_ = 'model-name'"
+        )
 
+    _ST_MODEL_NAME = _classifier.st_model_name_
     log.info(f"Models loaded. Embedding model: {_ST_MODEL_NAME}")
 
 
@@ -98,8 +103,8 @@ def predict_role(resume_text: str) -> dict:
     if not resume_text or not isinstance(resume_text, str):
         raise ValueError("resume_text must be a non-empty string.")
 
-    cleaned   = clean_text(resume_text)
-    st        = _get_st_model(_ST_MODEL_NAME)
+    cleaned = clean_text(resume_text)
+    st = _get_st_model(_ST_MODEL_NAME)
 
     # Encode to 384-dim vector (normalized for cosine compatibility)
     embedding = st.encode(
@@ -110,35 +115,37 @@ def predict_role(resume_text: str) -> dict:
 
     # Predict
     if hasattr(_classifier, "predict_proba"):
-        probabilities   = _classifier.predict_proba(embedding)[0]
+        probabilities = _classifier.predict_proba(embedding)[0]
         predicted_index = int(np.argmax(probabilities))
-        confidence      = round(float(probabilities[predicted_index]) * 100, 1)
+        confidence = round(float(probabilities[predicted_index]) * 100, 1)
 
         top3_indices = np.argsort(probabilities)[::-1][:3]
         top_3 = [
             {
-                "role":       _label_encoder.inverse_transform([i])[0],
+                "role": _label_encoder.inverse_transform([i])[0],
                 "confidence": f"{round(float(probabilities[i]) * 100, 1)}%",
             }
             for i in top3_indices
         ]
     else:
-        decision        = _classifier.decision_function(embedding)[0]
+        decision = _classifier.decision_function(embedding)[0]
         predicted_index = int(np.argmax(decision))
-        confidence      = round(min(abs(float(decision[predicted_index])) * 10, 100.0), 1)
-        top_3           = []
+        confidence = round(min(abs(float(decision[predicted_index])) * 10, 100.0), 1)
+        top_3 = []
 
     predicted_label = _classifier.predict(embedding)[0]
-    predicted_role  = _label_encoder.inverse_transform([predicted_label])[0]
+    predicted_role = _label_encoder.inverse_transform([predicted_label])[0]
 
     result = {
         "predicted_role": predicted_role,
-        "confidence":     f"{confidence}%",
-        "top_3":          top_3,
+        "confidence": f"{confidence}%",
+        "top_3": top_3,
     }
 
     if confidence < 60:
-        result["warning"] = "Low confidence — resume may be too general or cross-functional."
+        result["warning"] = (
+            "Low confidence — resume may be too general or cross-functional."
+        )
 
     return result
 
@@ -170,17 +177,17 @@ def match_score(resume_text: str, job_description: str) -> dict:
         raise ValueError("job_description must be a non-empty string.")
 
     cleaned_resume = clean_text(resume_text)
-    cleaned_jd     = clean_text(job_description)
+    cleaned_jd = clean_text(job_description)
 
     # ── Semantic similarity ───────────────────────────────────────────────────
-    st         = _get_st_model(_ST_MODEL_NAME)
+    st = _get_st_model(_ST_MODEL_NAME)
     embeddings = st.encode(
         [cleaned_resume, cleaned_jd],
         convert_to_numpy=True,
         normalize_embeddings=True,
     )
     similarity = cosine_similarity([embeddings[0]], [embeddings[1]])[0][0]
-    score      = round(float(similarity) * 100, 1)
+    score = round(float(similarity) * 100, 1)
 
     # ── Keyword gap analysis ──────────────────────────────────────────────────
     local_tfidf = TfidfVectorizer(
@@ -195,9 +202,9 @@ def match_score(resume_text: str, job_description: str) -> dict:
     except ValueError:
         jd_keywords = set()
 
-    resume_tokens     = set(cleaned_resume.split())
+    resume_tokens = set(cleaned_resume.split())
     matching_keywords = sorted(jd_keywords & resume_tokens)
-    missing_keywords  = sorted(jd_keywords - resume_tokens)
+    missing_keywords = sorted(jd_keywords - resume_tokens)
 
     # ── Recommendation ────────────────────────────────────────────────────────
     if score >= 80:
@@ -214,10 +221,10 @@ def match_score(resume_text: str, job_description: str) -> dict:
         )
 
     return {
-        "score":             f"{score}%",
+        "score": f"{score}%",
         "matching_keywords": matching_keywords,
-        "missing_keywords":  missing_keywords,
-        "recommendation":    recommendation,
+        "missing_keywords": missing_keywords,
+        "recommendation": recommendation,
     }
 
 

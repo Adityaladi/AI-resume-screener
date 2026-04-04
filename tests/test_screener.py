@@ -436,3 +436,47 @@ class TestIntegration:
             if "Model files not found" in str(e):
                 pytest.skip("Models not found - run training first")
             raise
+
+
+# ─── Defense-in-Depth Validation Tests ────────────────────────────────────────
+
+
+class TestDefenseInDepthLayer1:
+    """
+    Layer 1: Entry point validation in _load_models().
+
+    Defense-in-depth: Validates classifier has required metadata at load time.
+    See also: tests/test_integration.py::TestRegressionGuards for artifact tests.
+    """
+
+    def test_load_models_raises_when_classifier_missing_st_model_name(self, tmp_path):
+        """_load_models should fail fast if classifier lacks st_model_name_ attribute."""
+        import joblib
+        from sklearn.linear_model import LogisticRegression
+        from sklearn.preprocessing import LabelEncoder
+        from unittest.mock import patch
+        import utils.screener as screener
+
+        # Create classifier WITHOUT st_model_name_ attribute
+        clf = LogisticRegression()
+        # Need at least 2 classes for LogisticRegression
+        clf.fit([[0.1] * 768, [0.2] * 768], [0, 1])
+
+        encoder = LabelEncoder()
+        encoder.fit(["TEST-CATEGORY-1", "TEST-CATEGORY-2"])
+
+        # Save to temp path
+        clf_path = tmp_path / "classifier.pkl"
+        enc_path = tmp_path / "label_encoder.pkl"
+        joblib.dump(clf, clf_path)
+        joblib.dump(encoder, enc_path)
+
+        # Patch paths to temp location
+        with patch.object(screener, "_CLASSIFIER_PATH", clf_path):
+            with patch.object(screener, "_ENCODER_PATH", enc_path):
+                # Reset state before test
+                screener._classifier = None
+                screener._label_encoder = None
+
+                with pytest.raises(RuntimeError, match="st_model_name_"):
+                    screener._load_models()
