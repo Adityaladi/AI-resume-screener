@@ -519,3 +519,38 @@ class TestDefenseInDepthLayer2:
             with patch.object(screener, "_label_encoder", mock_enc):
                 with pytest.raises(ValueError, match="dimension mismatch"):
                     predict_role(sample_resume_text)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# DEFENSE-IN-DEPTH TESTS - Layer 3: Environment Isolation
+# ═══════════════════════════════════════════════════════════════════════════════
+
+
+class TestDefenseInDepthLayer3:
+    """
+    Layer 3: Environment Guard - prevents module-level state leakage between tests.
+
+    Background: Module-level globals (_classifier, _st_model, _ST_MODEL_NAME) can
+    persist between tests, causing test pollution. This layer ensures clean state
+    via reset_models() called by an autouse fixture.
+    """
+
+    def test_reset_models_clears_all_module_globals(self):
+        """reset_models() should reset all module-level state to initial values."""
+        from utils.screener import reset_models
+        import utils.screener as screener
+
+        # Pollute module state
+        screener._classifier = "POLLUTED"
+        screener._label_encoder = "POLLUTED"
+        screener._st_model = "POLLUTED"
+        screener._ST_MODEL_NAME = "POLLUTED"
+
+        # Reset
+        reset_models()
+
+        # Verify clean state
+        assert screener._classifier is None
+        assert screener._label_encoder is None
+        assert screener._st_model is None
+        assert screener._ST_MODEL_NAME == "all-MiniLM-L6-v2"  # Default value

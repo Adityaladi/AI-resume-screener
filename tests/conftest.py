@@ -18,7 +18,30 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 
+# ─── Defense-in-Depth: Environment Guard ─────────────────────────────────────
+
+
+@pytest.fixture(autouse=True, scope="function")
+def reset_screener_models():
+    """
+    Layer 3 (Environment Guard): Reset module-level model state before each test.
+
+    Prevents test pollution from module-level globals in utils/screener.py
+    (_classifier, _label_encoder, _st_model, _ST_MODEL_NAME). Called automatically
+    before every test via autouse=True.
+
+    Related: TestDefenseInDepthLayer3 in tests/test_screener.py
+    """
+    from utils.screener import reset_models
+
+    reset_models()
+    yield
+    # Optional teardown: reset_models() again after test
+    # Not strictly necessary since autouse runs before next test anyway
+
+
 # ─── Sample Data Fixtures ─────────────────────────────────────────────────────
+
 
 @pytest.fixture
 def sample_resume_text():
@@ -151,6 +174,7 @@ def special_chars_text():
 
 # ─── PDF Fixtures ─────────────────────────────────────────────────────────────
 
+
 @pytest.fixture
 def sample_pdf_bytes():
     """
@@ -196,7 +220,7 @@ startxref
 @pytest.fixture
 def temp_pdf_file(sample_pdf_bytes):
     """Create a temporary PDF file for testing."""
-    with tempfile.NamedTemporaryFile(mode='wb', suffix='.pdf', delete=False) as f:
+    with tempfile.NamedTemporaryFile(mode="wb", suffix=".pdf", delete=False) as f:
         f.write(sample_pdf_bytes)
         temp_path = f.name
     yield temp_path
@@ -213,10 +237,11 @@ def invalid_pdf_bytes():
 
 # ─── Mock Fixtures ────────────────────────────────────────────────────────────
 
+
 @pytest.fixture
 def mock_sentence_transformer():
     """Mock SentenceTransformer for fast testing without loading models."""
-    with patch('sentence_transformers.SentenceTransformer') as mock_st:
+    with patch("sentence_transformers.SentenceTransformer") as mock_st:
         mock_model = MagicMock()
         # Return 384-dim embeddings (MiniLM size)
         mock_model.encode.return_value = [[0.1] * 384]
@@ -238,32 +263,38 @@ def mock_classifier():
 def mock_label_encoder():
     """Mock LabelEncoder for screener tests."""
     mock_enc = MagicMock()
-    mock_enc.inverse_transform.side_effect = lambda x: ["SOFTWARE-ENGINEER" if i == 1 else "OTHER" for i in x]
+    mock_enc.inverse_transform.side_effect = lambda x: [
+        "SOFTWARE-ENGINEER" if i == 1 else "OTHER" for i in x
+    ]
     mock_enc.classes_ = ["HR", "SOFTWARE-ENGINEER", "SALES"]
     return mock_enc
 
 
 # ─── Flask App Fixtures ───────────────────────────────────────────────────────
 
+
 @pytest.fixture
 def flask_app():
     """Create Flask test client with security disabled for testing."""
     # Disable security features for existing tests
-    os.environ['API_KEY_REQUIRED'] = 'false'
-    os.environ['RATE_LIMIT_ENABLED'] = 'false'
-    
+    os.environ["API_KEY_REQUIRED"] = "false"
+    os.environ["RATE_LIMIT_ENABLED"] = "false"
+
     # Reload security module with new config
     import importlib
     import app.security as security_module
+
     importlib.reload(security_module)
-    
+
     # Import app after security config is set
     import app.app as app_module
+
     importlib.reload(app_module)
-    
+
     from app.app import app
-    app.config['TESTING'] = True
-    
+
+    app.config["TESTING"] = True
+
     return app
 
 
@@ -274,6 +305,7 @@ def flask_client(flask_app):
 
 
 # ─── Path Fixtures ────────────────────────────────────────────────────────────
+
 
 @pytest.fixture
 def project_root():

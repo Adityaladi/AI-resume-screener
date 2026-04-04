@@ -50,6 +50,21 @@ _classifier = None
 _label_encoder = None
 
 
+def reset_models() -> None:
+    """
+    Reset all module-level model state to initial values.
+
+    Layer 3 (Environment Guard): Ensures clean state between test runs by clearing
+    cached models and resetting model name to default. Called by autouse fixture
+    in tests/conftest.py to prevent test pollution.
+    """
+    global _classifier, _label_encoder, _st_model, _ST_MODEL_NAME
+    _classifier = None
+    _label_encoder = None
+    _st_model = None
+    _ST_MODEL_NAME = "all-MiniLM-L6-v2"  # Reset to default
+
+
 def _load_models() -> None:
     global _classifier, _label_encoder, _ST_MODEL_NAME
 
