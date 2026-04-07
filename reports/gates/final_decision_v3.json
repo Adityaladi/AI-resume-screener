@@ -1,0 +1,26 @@
+{
+  "decision": "no_promote",
+  "selected_candidate": null,
+  "baseline": {
+    "classification": ".worktrees/training-script-main-refactor/reports/classification_report_simplified_20260405_160221.json",
+    "latency": ".worktrees/training-script-main-refactor/reports/latency/baseline_inprocess.json"
+  },
+  "hard_gates": {
+    "weak_non_regression": "required",
+    "macro_f1_non_regression": "required",
+    "latency_non_regression": "required",
+    "error_rate_non_regression": "required"
+  },
+  "accuracy_85_policy": "reporting_only_not_hard_gate",
+  "artifacts": {
+    "gate_hf_v2_attempt1": "reports/gates/gate_hf_v2_attempt1.json",
+    "gate_hf_v2_attempt2": "reports/gates/gate_hf_v2_attempt2.json"
+  },
+  "failure_reasons": {
+    "attempt_1": [
+      "weak_non_regression",
+      "error_rate_regression"
+    ],
+    "attempt_2": []
+  }
+}

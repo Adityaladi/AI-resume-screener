@@ -1,0 +1,31 @@
+{
+  "pass": false,
+  "reasons": [
+    "weak_non_regression",
+    "error_rate_regression"
+  ],
+  "missing_weak_class_keys": [],
+  "tracked_weak_classes": [
+    "business",
+    "advocate",
+    "creative",
+    "teacher",
+    "health-fitness"
+  ],
+  "delta_weak": 0.0,
+  "delta_macro": 0.0,
+  "delta_p95_ratio": 0.1,
+  "delta_error_rate": 0.0,
+  "weak_regressions": [
+    "advocate"
+  ],
+  "baseline_macro_f1": 0.7489655336148083,
+  "candidate_macro_f1": 0.7499872371156417,
+  "latency_result": {
+    "pass": false,
+    "reason": "error_rate_regression",
+    "baseline_error_rate": 0.0,
+    "candidate_error_rate": 1.0
+  },
+  "max_p95_increase_ratio": 1.1
+}

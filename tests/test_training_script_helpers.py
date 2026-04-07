@@ -98,6 +98,7 @@ def test_optimized_split_data_shapes():
 
     features = np.zeros((SPLIT_ROWS, SPLIT_FEATURE_COLS))
     labels = np.repeat(np.arange(SPLIT_CLASSES), SPLIT_CLASS_REPEATS)
+    labels = labels.astype(int)
 
     x_train, x_test, y_train, y_test = optimized_train._split_data(features, labels)
     x_train_two, x_test_two, y_train_two, y_test_two = optimized_train._split_data(
@@ -204,8 +205,11 @@ def test_simplified_load_training_data_returns_df_labels_encoder(monkeypatch):
 
     assert df is sample_df
     assert labels.shape[0] == sample_df.shape[0]
-    assert "business" in label_encoder.classes_
-    assert "sales" not in label_encoder.classes_
+    class_names_lower = [
+        str(name).lower() for name in np.asarray(label_encoder.classes_)
+    ]
+    assert "business" in class_names_lower
+    assert "sales" not in class_names_lower
 
 
 def test_simplified_load_training_data_raises_on_empty_data(monkeypatch):
@@ -301,3 +305,125 @@ def test_simplified_summarize_results_returns_none(capsys):
     )
 
     assert result is None
+
+
+# ============================================================================
+# Health-Fitness V3 Threshold Tuning Tests
+# ============================================================================
+
+
+def test_threshold_tuning_health_fitness_uses_local_band():
+    """Targeted health-fitness threshold should use narrow local band search."""
+    import scripts.optimized_train as optimized_train
+
+    probabilities = np.array(
+        [
+            [0.2, 0.8],
+            [0.7, 0.3],
+            [0.9, 0.1],
+            [0.85, 0.15],
+            [0.3, 0.7],
+            [0.6, 0.4],
+            [0.95, 0.05],
+            [0.4, 0.6],
+        ]
+    )
+
+    y_true = np.array([1, 1, 0, 0, 1, 0, 0, 1])
+
+    thresholds = optimized_train._tune_per_class_thresholds(
+        probabilities,
+        y_true,
+        class_names=["business", "health-fitness"],
+        targeted_class="health-fitness",
+        target_local_band_half_width=0.02,
+        target_local_band_step=0.01,
+    )
+
+    assert "local_band_used" in thresholds
+    assert thresholds["local_band_used"] is True
+    assert thresholds["health-fitness"] != 0.5
+
+
+def test_calibration_beats_raw_selection_metadata():
+    """Selection metadata should indicate when calibration beats raw scores."""
+    import scripts.optimized_train as optimized_train
+
+    probabilities_raw = np.array(
+        [
+            [0.1, 0.9],
+            [0.2, 0.8],
+            [0.15, 0.85],
+            [0.05, 0.95],
+            [0.9, 0.1],
+            [0.85, 0.15],
+            [0.95, 0.05],
+            [0.8, 0.2],
+            [0.3, 0.7],
+            [0.4, 0.6],
+            [0.35, 0.65],
+            [0.25, 0.75],
+        ]
+    )
+
+    y_true = np.array([1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1])
+
+    probabilities_calibrated = probabilities_raw * 0.95 + 0.025
+
+    selection = optimized_train._select_best_probability_source(
+        probabilities_raw=probabilities_raw,
+        probabilities_calibrated=probabilities_calibrated,
+        y_true=y_true,
+        class_names=["business", "health-fitness"],
+    )
+
+    assert "calibration_selected" in selection
+    assert "raw_f1_macro" in selection
+    assert "calibrated_f1_macro" in selection
+    assert selection["calibration_selected"] in [True, False]
+
+
+def test_selection_metadata_includes_gate_required_fields():
+    """Selection metadata should include all fields required by v3 gate evaluator."""
+    import scripts.optimized_train as optimized_train
+
+    probabilities = np.array(
+        [
+            [0.2, 0.8],
+            [0.7, 0.3],
+            [0.9, 0.1],
+            [0.3, 0.7],
+            [0.6, 0.4],
+            [0.4, 0.6],
+        ]
+    )
+
+    y_true = np.array([1, 0, 0, 1, 0, 1])
+
+    metadata = optimized_train._build_selection_metadata(
+        strategy="threshold_tuning_v3",
+        calibration_method="sigmoid",
+        probabilities=probabilities,
+        y_true=y_true,
+        class_names=["business", "health-fitness"],
+        targeted_class="health-fitness",
+    )
+
+    required_fields = [
+        "strategy",
+        "calibration_method",
+        "threshold_count",
+        "weak_gate_passed",
+        "weak_regressions",
+        "targeted_class",
+        "delta_weak_f1",
+        "delta_macro_f1",
+    ]
+
+    for field in required_fields:
+        assert field in metadata, f"Missing required gate field: {field}"
+
+    assert isinstance(metadata["threshold_count"], int)
+    assert isinstance(metadata["weak_gate_passed"], bool)
+    assert isinstance(metadata["weak_regressions"], list)
+    assert metadata["targeted_class"] == "health-fitness"

@@ -1,0 +1,95 @@
+{
+  "target_class": "health-fitness",
+  "baseline_f1": 0.7378640776699029,
+  "candidate_f1": 0.7653061224489796,
+  "delta_f1": 0.027442044779076635,
+  "support": {
+    "baseline": 106.0,
+    "candidate": 106.0,
+    "delta": 0.0
+  },
+  "confusion_summary": {
+    "tp_estimate": 75.0,
+    "fn_estimate": 31.0,
+    "fp_estimate": 15.0,
+    "tp_delta_estimate": -1.0,
+    "fn_delta_estimate": 1.0,
+    "fp_delta_estimate": -9.0,
+    "note": "Estimates derived from per-class precision/recall/support; exact confusion matrix unavailable in classification-report artifacts."
+  },
+  "top_competing_classes_for_health_fitness_fn_proxy": [
+    {
+      "class_name": "business",
+      "candidate_recall": 0.803448275862069,
+      "baseline_recall": 0.7482758620689656,
+      "recall_gain": 0.05517241379310345
+    },
+    {
+      "class_name": "finance",
+      "candidate_recall": 0.8625954198473282,
+      "baseline_recall": 0.8244274809160306,
+      "recall_gain": 0.03816793893129766
+    },
+    {
+      "class_name": "data-science",
+      "candidate_recall": 0.6545454545454545,
+      "baseline_recall": 0.6181818181818182,
+      "recall_gain": 0.036363636363636376
+    }
+  ],
+  "threshold_sensitivity_probe": {
+    "current_precision": 0.8333333333333334,
+    "current_recall": 0.7075471698113207,
+    "required_recall_at_current_precision": 0.662020905923345,
+    "required_precision_at_current_recall": 0.7708953205301597,
+    "required_tp_gain_at_current_precision": 0.0
+  },
+  "regression_cause_hypotheses": [
+    {
+      "id": "hf_recall_drop",
+      "hypothesis": "Target-class recall dropped, indicating more health-fitness false negatives.",
+      "evidence": {
+        "baseline_recall": 0.7169811320754716,
+        "candidate_recall": 0.7075471698113207,
+        "recall_delta": -0.009433962264150941,
+        "fn_delta_estimate": 1.0
+      }
+    },
+    {
+      "id": "hf_precision_tradeoff",
+      "hypothesis": "Precision changed alongside recall, suggesting decision boundary tradeoff pressure.",
+      "evidence": {
+        "baseline_precision": 0.76,
+        "candidate_precision": 0.8333333333333334,
+        "precision_delta": 0.07333333333333336,
+        "fp_delta_estimate": -9.0
+      }
+    },
+    {
+      "id": "hf_competitor_shift",
+      "hypothesis": "Competing classes with recall gains may be absorbing health-fitness samples.",
+      "evidence": {
+        "top_competing_classes_for_health_fitness_fn_proxy": [
+          {
+            "class_name": "business",
+            "candidate_recall": 0.803448275862069,
+            "baseline_recall": 0.7482758620689656,
+            "recall_gain": 0.05517241379310345
+          },
+          {
+            "class_name": "finance",
+            "candidate_recall": 0.8625954198473282,
+            "baseline_recall": 0.8244274809160306,
+            "recall_gain": 0.03816793893129766
+          },
+          {
+            "class_name": "data-science",
+            "candidate_recall": 0.6545454545454545,
+            "baseline_recall": 0.6181818181818182,
+            "recall_gain": 0.036363636363636376
+          }
+        ]
+      }
+    }
+  ]
+}

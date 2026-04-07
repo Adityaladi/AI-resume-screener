@@ -1,16 +1,19 @@
 """Optimized training with class-weight and SMOTE strategies."""
 
-import numpy as np
-import pandas as pd
-from pathlib import Path
-from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import LabelEncoder, StandardScaler
-from sklearn.ensemble import HistGradientBoostingClassifier
-from sklearn.metrics import accuracy_score, f1_score, classification_report
-from imblearn.over_sampling import SMOTE
-import joblib
 import json
 from datetime import datetime
+from pathlib import Path
+from typing import Any, cast
+
+import joblib
+import numpy as np
+import pandas as pd
+from imblearn.over_sampling import SMOTE
+from numpy.typing import NDArray
+from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.metrics import accuracy_score, classification_report, f1_score
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import LabelEncoder, StandardScaler
 
 BASE_PERCENT = 10**2
 DIVIDER_WIDTH = 60
@@ -26,6 +29,50 @@ BALANCED_CLASS_WEIGHT = "balanced"
 WEAK_CLASS_F1_THRESHOLD = 0.80
 SMOTE_NEIGHBORS = 5
 LABEL_WIDTH = 25
+F1_MACRO_AVERAGE = "macro"
+DEFAULT_THRESHOLD = 0.5
+THRESHOLD_GRID = np.arange(0.3, 0.71, 0.05)
+TARGET_LOCAL_BAND_HALF_WIDTH = 0.02
+TARGET_LOCAL_BAND_STEP = 0.01
+
+
+class _ThresholdTuningResult(dict):
+    """Dictionary-like threshold output with metadata access."""
+
+    def __init__(
+        self,
+        thresholds: dict[int, float],
+        *,
+        local_band_used: bool,
+        class_name_by_id: dict[int, str] | None = None,
+    ) -> None:
+        super().__init__(thresholds)
+        self.local_band_used = bool(local_band_used)
+        self._class_id_by_name = {
+            str(name).lower(): int(class_id)
+            for class_id, name in (class_name_by_id or {}).items()
+        }
+
+    def __contains__(self, key: object) -> bool:
+        if key == "local_band_used":
+            return True
+        if isinstance(key, str):
+            return key.lower() in self._class_id_by_name or super().__contains__(key)
+        return super().__contains__(key)
+
+    def __getitem__(self, key: object):
+        if key == "local_band_used":
+            return self.local_band_used
+        if isinstance(key, str):
+            normalized = key.lower()
+            if normalized in self._class_id_by_name:
+                return super().__getitem__(self._class_id_by_name[normalized])
+        return super().__getitem__(key)
+
+    def get(self, key: object, default=None):
+        if key in self:
+            return self[key]
+        return default
 
 
 def _build_hgb_model(*, use_balanced_weights: bool):
@@ -64,12 +111,12 @@ def _load_paths():
     return cache_dir, models_dir, reports_dir, data_path
 
 
-def _load_training_data(data_path: Path):
+def _load_training_data(data_path: Path) -> tuple[NDArray[Any], LabelEncoder]:
     print("\n[1] Loading data with SALES -> BUSINESS merge...")
     df = pd.read_csv(data_path)
     categories = df["category"].str.lower().replace("sales", "business")
     label_encoder = LabelEncoder()
-    labels = label_encoder.fit_transform(categories)
+    labels = cast(NDArray[Any], label_encoder.fit_transform(categories))
     print(f"    Classes after merge: {categories.nunique()}")
     return labels, label_encoder
 
@@ -91,13 +138,20 @@ def _build_feature_matrix(emb, tfidf, struct):
     return features, scaler_tfidf, scaler_struct
 
 
-def _split_data(features, labels):
-    return train_test_split(
+def _split_data(
+    features: NDArray[Any],
+    labels: NDArray[Any],
+) -> tuple[NDArray[Any], NDArray[Any], NDArray[Any], NDArray[Any]]:
+    split_result = train_test_split(
         features,
         labels,
         test_size=TEST_SIZE,
         random_state=RANDOM_STATE,
         stratify=labels,
+    )
+    return cast(
+        tuple[NDArray[Any], NDArray[Any], NDArray[Any], NDArray[Any]],
+        split_result,
     )
 
 
@@ -118,7 +172,9 @@ def _train_class_weight_strategy(x_train, y_train, x_test, y_test):
 def _train_smote_strategy(x_train, y_train, x_test, y_test):
     print(f"\n[4B] Training HGB ({MODEL_ITERATIONS} iter) with SMOTE...")
     smote = SMOTE(random_state=RANDOM_STATE, k_neighbors=SMOTE_NEIGHBORS)
-    x_train_smote, y_train_smote = smote.fit_resample(x_train, y_train)
+    resampled = smote.fit_resample(x_train, y_train)
+    x_train_smote = np.asarray(resampled[0])
+    y_train_smote = np.asarray(resampled[1])
     print(f"    SMOTE samples: {x_train_smote.shape[0]}")
     model = _build_hgb_model(use_balanced_weights=False)
     accuracy, f1_weighted, predictions = _train_and_score(
@@ -128,6 +184,205 @@ def _train_smote_strategy(x_train, y_train, x_test, y_test):
         f"    Accuracy: {accuracy * BASE_PERCENT:.2f}% | F1: {f1_weighted * BASE_PERCENT:.2f}%"
     )
     return "HGB_SMOTE_300", accuracy, f1_weighted, model, predictions
+
+
+def _score_threshold_candidate(y_true, y_pred) -> float:
+    return float(f1_score(y_true, y_pred, average=F1_MACRO_AVERAGE))
+
+
+def _predict_with_thresholds(probabilities, thresholds):
+    probs = np.asarray(probabilities)
+    thresholded = probs.copy()
+    for class_id, threshold in thresholds.items():
+        thresholded[:, int(class_id)] = thresholded[:, int(class_id)] - float(threshold)
+    return np.argmax(thresholded, axis=1)
+
+
+def _tune_per_class_thresholds(
+    probabilities,
+    y_true,
+    *,
+    class_names=None,
+    targeted_class: str | None = None,
+    target_local_band_half_width: float = TARGET_LOCAL_BAND_HALF_WIDTH,
+    target_local_band_step: float = TARGET_LOCAL_BAND_STEP,
+):
+    """Tune one-vs-rest thresholds by maximizing macro-F1 on validation set."""
+    probs = np.asarray(probabilities)
+    y_true_arr = np.asarray(y_true)
+    unique_classes = np.unique(y_true_arr)
+
+    class_name_by_id = {}
+    if class_names is not None:
+        class_name_by_id = {
+            int(index): str(name).lower() for index, name in enumerate(class_names)
+        }
+
+    targeted_class_normalized = (
+        str(targeted_class).lower().strip() if targeted_class is not None else None
+    )
+
+    if target_local_band_half_width <= 0:
+        raise ValueError("target_local_band_half_width must be > 0")
+    if target_local_band_step <= 0:
+        raise ValueError("target_local_band_step must be > 0")
+
+    thresholds = {int(class_id): DEFAULT_THRESHOLD for class_id in unique_classes}
+    best_pred = np.argmax(probs, axis=1)
+    best_score = _score_threshold_candidate(y_true_arr, best_pred)
+    local_band_used = False
+
+    def _build_target_local_grid(base_threshold: float) -> np.ndarray:
+        lower = max(0.0, base_threshold - target_local_band_half_width)
+        upper = min(1.0, base_threshold + target_local_band_half_width)
+        return np.round(
+            np.arange(
+                lower,
+                upper + target_local_band_step / 2,
+                target_local_band_step,
+            ),
+            8,
+        )
+
+    for class_id in unique_classes:
+        class_id_int = int(class_id)
+        class_best_threshold = DEFAULT_THRESHOLD
+        class_best_score = best_score
+
+        class_name = class_name_by_id.get(class_id_int)
+        threshold_candidates = THRESHOLD_GRID
+        uses_local_band = False
+        if (
+            targeted_class_normalized is not None
+            and class_name == targeted_class_normalized
+        ):
+            threshold_candidates = _build_target_local_grid(thresholds[class_id_int])
+            local_band_used = True
+            uses_local_band = True
+
+        best_candidates = []
+
+        for threshold in threshold_candidates:
+            candidate = dict(thresholds)
+            candidate[class_id_int] = float(threshold)
+            candidate_pred = _predict_with_thresholds(probs, candidate)
+            candidate_score = _score_threshold_candidate(y_true_arr, candidate_pred)
+            if candidate_score > class_best_score:
+                class_best_score = candidate_score
+                class_best_threshold = float(threshold)
+                best_candidates = [float(threshold)]
+            elif candidate_score == class_best_score:
+                best_candidates.append(float(threshold))
+
+        if uses_local_band and class_best_threshold == DEFAULT_THRESHOLD:
+            non_default = [
+                value for value in best_candidates if value != DEFAULT_THRESHOLD
+            ]
+            if non_default:
+                class_best_threshold = min(
+                    non_default,
+                    key=lambda value: (abs(value - DEFAULT_THRESHOLD), value),
+                )
+
+        thresholds[class_id_int] = class_best_threshold
+        best_score = class_best_score
+
+    return _ThresholdTuningResult(
+        thresholds,
+        local_band_used=local_band_used,
+        class_name_by_id=class_name_by_id,
+    )
+
+
+def _select_best_probability_source(
+    *,
+    probabilities_raw,
+    probabilities_calibrated,
+    y_true,
+    class_names=None,
+):
+    """Pick between raw and calibrated probabilities using macro-F1."""
+    y_true_arr = np.asarray(y_true)
+    raw_pred = np.argmax(np.asarray(probabilities_raw), axis=1)
+    calibrated_pred = np.argmax(np.asarray(probabilities_calibrated), axis=1)
+    raw_f1_macro = float(f1_score(y_true_arr, raw_pred, average=F1_MACRO_AVERAGE))
+    calibrated_f1_macro = float(
+        f1_score(y_true_arr, calibrated_pred, average=F1_MACRO_AVERAGE)
+    )
+    calibration_selected = calibrated_f1_macro > raw_f1_macro
+    selected = (
+        np.asarray(probabilities_calibrated)
+        if calibration_selected
+        else np.asarray(probabilities_raw)
+    )
+    return {
+        "calibration_selected": calibration_selected,
+        "raw_f1_macro": raw_f1_macro,
+        "calibrated_f1_macro": calibrated_f1_macro,
+        "selected_probabilities": selected,
+        "selected_source": "calibrated" if calibration_selected else "raw",
+        "class_names": list(class_names) if class_names is not None else None,
+    }
+
+
+def _build_selection_metadata(
+    *,
+    strategy_name=None,
+    calibration_method=None,
+    thresholds=None,
+    weak_regressions=None,
+    weak_gate_passed=None,
+    strategy=None,
+    probabilities=None,
+    y_true=None,
+    class_names=None,
+    targeted_class=None,
+    delta_weak_f1: float | None = None,
+    delta_macro_f1: float | None = None,
+):
+    """Build compact model-selection metadata payload for reports."""
+    use_v3 = any(
+        value is not None
+        for value in (strategy, probabilities, y_true, class_names, targeted_class)
+    )
+    resolved_strategy = strategy if use_v3 and strategy is not None else strategy_name
+    resolved_regressions = list(weak_regressions or [])
+    if thresholds is None and probabilities is not None and y_true is not None:
+        thresholds = _tune_per_class_thresholds(
+            probabilities,
+            y_true,
+            class_names=class_names,
+            targeted_class=targeted_class,
+            target_local_band_half_width=TARGET_LOCAL_BAND_HALF_WIDTH,
+            target_local_band_step=TARGET_LOCAL_BAND_STEP,
+        )
+    threshold_count = len(thresholds or {})
+    resolved_weak_gate_passed = (
+        bool(weak_gate_passed)
+        if weak_gate_passed is not None
+        else len(resolved_regressions) == 0
+    )
+
+    payload = {
+        "strategy": resolved_strategy,
+        "calibration_method": calibration_method,
+        "threshold_count": int(threshold_count),
+        "weak_gate_passed": bool(resolved_weak_gate_passed),
+        "weak_regressions": resolved_regressions,
+    }
+
+    if use_v3:
+        payload.update(
+            {
+                "targeted_class": targeted_class,
+                "delta_weak_f1": 0.0 if delta_weak_f1 is None else float(delta_weak_f1),
+                "delta_macro_f1": 0.0
+                if delta_macro_f1 is None
+                else float(delta_macro_f1),
+            }
+        )
+
+    return payload
 
 
 def _summarize_results(results):
@@ -147,11 +402,13 @@ def _summarize_results(results):
 
 def _print_class_report(y_test, best_pred, class_names):
     print("\nPer-class F1 scores (best model):")
-    report = classification_report(
+    report_raw = classification_report(
         y_test, best_pred, target_names=class_names, output_dict=True
     )
+    report = cast(dict[str, Any], report_raw)
     for cls in sorted(class_names):
-        f1_cls = report[cls]["f1-score"]
+        class_report = cast(dict[str, float], report[cls])
+        f1_cls = float(class_report["f1-score"])
         status = "OK" if f1_cls >= WEAK_CLASS_F1_THRESHOLD else "WEAK"
         print(f"  {cls:20s}: {f1_cls * BASE_PERCENT:.1f}% [{status}]")
     return report

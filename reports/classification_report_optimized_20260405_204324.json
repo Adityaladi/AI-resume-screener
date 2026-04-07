@@ -1,0 +1,129 @@
+{
+  "advocate": {
+    "precision": 0.7058823529411765,
+    "recall": 0.45,
+    "f1-score": 0.549618320610687,
+    "support": 80.0
+  },
+  "agriculture": {
+    "precision": 0.8913043478260869,
+    "recall": 0.6949152542372882,
+    "f1-score": 0.780952380952381,
+    "support": 59.0
+  },
+  "aviation": {
+    "precision": 0.8666666666666667,
+    "recall": 0.7303370786516854,
+    "f1-score": 0.7926829268292683,
+    "support": 89.0
+  },
+  "business": {
+    "precision": 0.6164021164021164,
+    "recall": 0.803448275862069,
+    "f1-score": 0.6976047904191617,
+    "support": 580.0
+  },
+  "chef": {
+    "precision": 0.8367346938775511,
+    "recall": 0.7592592592592593,
+    "f1-score": 0.7961165048543689,
+    "support": 54.0
+  },
+  "construction": {
+    "precision": 0.810126582278481,
+    "recall": 0.7111111111111111,
+    "f1-score": 0.757396449704142,
+    "support": 90.0
+  },
+  "creative": {
+    "precision": 0.62109375,
+    "recall": 0.7098214285714286,
+    "f1-score": 0.6625,
+    "support": 224.0
+  },
+  "data-science": {
+    "precision": 0.8181818181818182,
+    "recall": 0.6545454545454545,
+    "f1-score": 0.7272727272727273,
+    "support": 55.0
+  },
+  "engineering": {
+    "precision": 0.7831325301204819,
+    "recall": 0.7303370786516854,
+    "f1-score": 0.7558139534883721,
+    "support": 356.0
+  },
+  "finance": {
+    "precision": 0.846441947565543,
+    "recall": 0.8625954198473282,
+    "f1-score": 0.8544423440453687,
+    "support": 262.0
+  },
+  "health-fitness": {
+    "precision": 0.8333333333333334,
+    "recall": 0.7075471698113207,
+    "f1-score": 0.7653061224489796,
+    "support": 106.0
+  },
+  "human-resources": {
+    "precision": 0.7948717948717948,
+    "recall": 0.7469879518072289,
+    "f1-score": 0.7701863354037267,
+    "support": 83.0
+  },
+  "teacher": {
+    "precision": 0.7528089887640449,
+    "recall": 0.6836734693877551,
+    "f1-score": 0.7165775401069518,
+    "support": 98.0
+  },
+  "technology": {
+    "precision": 0.9194444444444444,
+    "recall": 0.8316582914572864,
+    "f1-score": 0.8733509234828496,
+    "support": 796.0
+  },
+  "accuracy": 0.7708049113233287,
+  "macro avg": {
+    "precision": 0.79260181194811,
+    "recall": 0.7197312316572073,
+    "f1-score": 0.7499872371156417,
+    "support": 2932.0
+  },
+  "weighted avg": {
+    "precision": 0.7866466212303734,
+    "recall": 0.7708049113233287,
+    "f1-score": 0.7735861859529845,
+    "support": 2932.0
+  },
+  "selection_metadata": {
+    "strategy": "class_weight",
+    "calibration_method": "sigmoid",
+    "threshold_count": 14,
+    "weak_gate_passed": false,
+    "weak_regressions": [
+      "advocate"
+    ]
+  },
+  "weak_non_regression_passed": false,
+  "weak_regressions": [
+    "advocate"
+  ],
+  "weak_class_baseline": {
+    "business": 0.6770670826833073,
+    "advocate": 0.5975609756097561,
+    "creative": 0.648068669527897,
+    "teacher": 0.6889952153110048,
+    "health-fitness": 0.7378640776699029
+  },
+  "weak_class_candidate": {
+    "business": 0.6976047904191617,
+    "advocate": 0.549618320610687,
+    "creative": 0.6625,
+    "teacher": 0.7165775401069518,
+    "health-fitness": 0.7653061224489796
+  },
+  "model_name": "HGB_class_weight",
+  "class_merge": "SALES -> BUSINESS",
+  "target_achieved": false
+}
